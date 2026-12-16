@@ -21,63 +21,32 @@
 
 | 項目 | 値 |
 |---|---|
-| 実行ユーザー | `dopamochi`(ログイン不可のシステムユーザー) |
-| アプリ | `/srv/dopa-mochi/app`(GitHub から clone) |
+| 運用ユーザー | `serveradmin`(コードの持ち主。更新もこのユーザーで行う) |
+| サービス用ユーザー | `dopamochi`(ログイン不可のシステムユーザー。コードは **読むだけ**) |
+| アプリ | `/srv/dopa-mochi/app`(GitHub の public リポジトリから clone) |
 | venv | `/srv/dopa-mochi/venv` |
-| 環境ファイル | `/etc/dopa-mochi/dopa-mochi.env`(root:root、600) |
+| 環境ファイル | `/etc/dopa-mochi/dopa-mochi.env`(root:root、600。`SECRET_KEY` を含む) |
 | systemd ユニット | `/etc/systemd/system/dopa-mochi.service`(`deploy/dopa-mochi.service`) |
 
-ユーザー名やパスを変える場合は、`deploy/dopa-mochi.service` も合わせて変える。
+`/srv/dopa-mochi` は `serveradmin:dopamochi` の 750。サービス(daphne)はコードを書き換えられない。
 
 ## 1. 初回構築
 
-```bash
-# パッケージ(Ubuntu 24.04 なら python3 は 3.12。Django 5.2 は 3.10 以上で動く)
-sudo apt update
-sudo apt install -y python3 python3-venv git
+`deploy/setup-m720q.sh` が以下をまとめて行う(何度実行しても同じ結果)。
 
-# 実行ユーザーと配置先
-sudo useradd --system --home /srv/dopa-mochi --shell /usr/sbin/nologin dopamochi
-sudo mkdir -p /srv/dopa-mochi
-sudo chown dopamochi:dopamochi /srv/dopa-mochi
-
-# コード取得(リポジトリが private の場合は deploy key などを別途用意する)
-sudo -u dopamochi git clone https://github.com/tarutyyy/DOPA-MOCHI.git /srv/dopa-mochi/app
-
-# venv と依存
-sudo -u dopamochi python3 -m venv /srv/dopa-mochi/venv
-sudo -u dopamochi /srv/dopa-mochi/venv/bin/pip install -r /srv/dopa-mochi/app/requirements.txt
-```
-
-### 環境ファイル(秘匿値)
+1. `python3-venv` を apt で入れる
+2. サービス用ユーザー `dopamochi` を作る
+3. `/srv/dopa-mochi` を作り、コードを clone(持ち主は実行した運用ユーザー)
+4. venv を作り `requirements.txt` を入れる
+5. 環境ファイルを作る(`SECRET_KEY` はサーバー上で生成。表示しない)
+6. `check --deploy` と `collectstatic`(本物の `SECRET_KEY` は使わない)
+7. systemd ユニットを登録して起動、`127.0.0.1:8000` で応答を確認
 
 ```bash
-sudo install -d -m 755 /etc/dopa-mochi
-sudo install -m 600 /srv/dopa-mochi/app/deploy/dopa-mochi.env.example /etc/dopa-mochi/dopa-mochi.env
-# SECRET_KEY を生成して書き込む(画面やログに残さない)
-key=$(python3 -c "import secrets; print(secrets.token_urlsafe(50))")
-sudo sed -i "s|^DJANGO_SECRET_KEY=.*|DJANGO_SECRET_KEY=${key}|" /etc/dopa-mochi/dopa-mochi.env
-unset key
-sudo ls -l /etc/dopa-mochi/dopa-mochi.env   # -rw------- root root であること
-```
-
-### 静的ファイルと設定チェック
-
-`deploy/manage.sh` は環境ファイルを読み込み、`dopamochi` ユーザーで `manage.py` を実行する補助スクリプト。
-
-```bash
-sudo /srv/dopa-mochi/app/deploy/manage.sh check --deploy
-sudo /srv/dopa-mochi/app/deploy/manage.sh collectstatic --noinput --clear
-```
-
-### daphne を systemd で常駐
-
-```bash
-sudo cp /srv/dopa-mochi/app/deploy/dopa-mochi.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now dopa-mochi
-systemctl status dopa-mochi --no-pager
-curl -sI http://127.0.0.1:8000/healthz -H 'Host: dopa-mochi.tarutyyy.boo'   # 200 が返ること
+# 開発機から
+scp deploy/setup-m720q.sh serveradmin@m720q:~/
+# m720q で(中身を確認してから)
+sudo bash ~/setup-m720q.sh
 ```
 
 ## 2. Cloudflare Tunnel
@@ -139,29 +108,26 @@ Access を適用しても、ログイン後は同じ Cookie で WebSocket(`/ws/p
 ## 4. 更新
 
 ```bash
-cd /srv/dopa-mochi/app
-sudo -u dopamochi git fetch origin
-sudo -u dopamochi git log --oneline HEAD..origin/main     # 何が入るか確認
-sudo -u dopamochi git pull --ff-only
-sudo -u dopamochi /srv/dopa-mochi/venv/bin/pip install -r requirements.txt   # requirements が変わったときだけ
-sudo ./deploy/manage.sh collectstatic --noinput --clear
-sudo systemctl restart dopa-mochi
-curl -sI http://127.0.0.1:8000/healthz -H 'Host: dopa-mochi.tarutyyy.boo'
+# m720q の serveradmin で。最後の再起動だけ sudo のパスワードを聞かれる
+bash /srv/dopa-mochi/app/deploy/update-m720q.sh
 ```
 
+中身: `git pull --ff-only` → `pip install -r requirements.txt` → `collectstatic` → `systemctl restart dopa-mochi` → `/healthz` を確認。
 静的ファイルはハッシュ付きファイル名で配信されるので、ブラウザキャッシュの削除は不要。
+再起動すると、遊んでいる途中のオンライン対戦は切れる(各端末では CPU が代わりに続ける)。
 
 ## 5. ロールバック
 
 ```bash
 cd /srv/dopa-mochi/app
-sudo -u dopamochi git log --oneline -10                    # 戻し先を選ぶ
-sudo -u dopamochi git checkout <コミットID>                 # detached HEAD になる
-sudo ./deploy/manage.sh collectstatic --noinput --clear
+git log --oneline -10                     # 戻し先を選ぶ
+git checkout <コミットID>                  # detached HEAD になる
+DJANGO_DEBUG=0 DJANGO_SECRET_KEY=rollback-collectstatic-only-0123456789abcdefghijklmnopqrstuvwxyz \
+  ../venv/bin/python manage.py collectstatic --noinput --clear -v0
 sudo systemctl restart dopa-mochi
 ```
 
-直ったら原因を修正したコミットを main に積み、`git checkout main && git pull --ff-only` で通常の状態に戻す。
+直ったら原因を修正したコミットを main に積み、`git checkout main` してから更新スクリプトを実行する。
 
 ## 6. ログ確認
 
@@ -176,6 +142,9 @@ systemctl status dopa-mochi cloudflared --no-pager
 
 ```bash
 sudo systemctl disable --now dopa-mochi
+sudo rm /etc/systemd/system/dopa-mochi.service && sudo systemctl daemon-reload
+sudo rm -rf /srv/dopa-mochi /etc/dopa-mochi
+sudo userdel dopamochi
 # Tunnel の Public Hostname(または config.yml の ingress)から dopa-mochi.tarutyyy.boo を削除
 ```
 

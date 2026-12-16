@@ -141,7 +141,7 @@ FEVER、ニアミス表示、常に次の目標(ミッション・レベル)。�
 │           ├── router.js         画面遷移
 │           ├── art.js / dom.js   SVG の絵、DOM ヘルパー
 │           └── screens/          各画面
-├── deploy/                       systemd ユニット、環境ファイル例、cloudflared 設定例、manage.sh
+├── deploy/                       systemd ユニット、環境ファイル例、cloudflared 設定例、setup-m720q.sh / update-m720q.sh
 ├── scripts/run-local-prod.sh     本番相当でローカル起動
 ├── scripts/simulate.mjs          難易度・レア出現率の調整用シミュレーター(node で実行)
 ├── scripts/online-bot.mjs        オンライン協力の相方ボット(テスト・デモ用)
