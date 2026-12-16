@@ -97,3 +97,27 @@
 - コンソールエラーなし
 - `node scripts/simulate.mjs` で難易度・レア出現率を確認
 - 未確認: 実機スマホ、音の聞こえ方と音・判定のずれ
+
+## オンライン協力(2026-12-17、ユーザー指示)
+
+指示: 別々の端末から 2 人で協力できるようにする。
+
+設計:
+- サーバー: Django Channels の WebSocket(`/ws/play/`)。部屋はプロセス内メモリで管理(DB・Redis なし)。
+  そのため ASGI サーバーは **daphne の 1 プロセス** で動かす(gunicorn から置き換え)。Cloudflare Tunnel は WebSocket をそのまま通す。
+- 部屋: 4 桁の **部屋コード**(作る / 入る)と **だれかとマッチ**(待ち行列)。2 人そろったらサーバーが乱数シード・難易度・役割を配る。
+- 同期: 両端末が同じシードで同じ譜面を作る。各端末は **自分の役割の判定だけ** を送る(音符 id・判定・目標とのずれ ms)。
+  つく側の目標は「かえす側のずれ + 1 小節」で決まるので、端末間の時計のずれは判定に影響しない。
+  かえす側の長押しの位置も 20 回/秒ほど送り、相手の画面で手が動いて見えるようにする。
+- 切断: 相手が抜けたら、その役割を CPU に切り替えて最後まで続ける。届かない判定は一定時間後に MISS。
+- 守ること: 入力の検証(型・長さ・送信頻度)、ニックネームは 10 文字まで・表示は textContent、Origin の検証、部屋数の上限。
+
+| # | コミットメッセージ(予定) | 内容 |
+|---|---|---|
+| o-1 | `docs(plan): add online co-op plan` | 本節 |
+| o-2 | `build: serve over asgi with channels and daphne` | flake・requirements・`config/asgi.py`・起動スクリプト |
+| o-3 | `feat(online): add room and matchmaking websocket consumer` | `game/consumers.py`・`game/rooms.py`・テスト |
+| o-4 | `feat(online): let the session accept a remote partner` | `net.js`(WebSocket クライアント)、`session.js` の remote 操作者 |
+| o-5 | `feat(online): add lobby screen and online play` | ロビー画面、プレイ中の送受信、切断時の CPU 代行 |
+| o-6 | `chore: add headless partner bot for online testing` | `scripts/online-bot.mjs` |
+| o-7 | `docs: describe online co-op and daphne deployment` | README・DEPLOY・systemd ユニット・確認事項 |
