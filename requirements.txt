@@ -1,4 +1,5 @@
-# m720q (Ubuntu) の venv 用。開発機では flake.nix の nixpkgs から同じ系列を使う。
+# m720q (Ubuntu) の venv 用。開発機では flake.nix の nixpkgs から同じ版を使う。
 Django==5.2.19
-gunicorn==26.0.0
+channels==4.3.2
+daphne==4.2.3
 whitenoise==6.12.0

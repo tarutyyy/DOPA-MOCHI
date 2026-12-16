@@ -12,7 +12,7 @@
     in {
       devShells = forAll (pkgs:
         let
-          py = pkgs.python3.withPackages (ps: [ ps.django ps.gunicorn ps.whitenoise ]);
+          py = pkgs.python3.withPackages (ps: [ ps.django ps.channels ps.daphne ps.whitenoise ]);
         in {
           default = pkgs.mkShell {
             packages = [ py ];

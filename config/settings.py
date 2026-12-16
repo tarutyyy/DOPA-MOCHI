@@ -1,6 +1,7 @@
 """DOPA-MOCHI mock settings.
 
-Django はゲームのシェル HTML と静的ファイルを配信するだけ。DB・認証・API は使わない。
+Django はゲームのシェル HTML と静的ファイルの配信と、オンライン協力の中継(WebSocket)だけを行う。
+DB・認証・REST API は使わない。
 秘匿値と環境差分はすべて環境変数から読む(本番では m720q 上の環境ファイル)。
 """
 
@@ -33,7 +34,9 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
 
 INSTALLED_APPS = [
+    "daphne",  # runserver を ASGI(WebSocket 対応)で動かす
     "django.contrib.staticfiles",
+    "channels",
     "game",
 ]
 
@@ -58,6 +61,8 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
+# オンライン協力の WebSocket のため ASGI で動かす。部屋はプロセス内メモリ(channel layer は使わない)
+ASGI_APPLICATION = "config.asgi.application"
 
 # DB は使わない(models なし)。
 DATABASES = {}
