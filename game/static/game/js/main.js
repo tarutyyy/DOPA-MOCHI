@@ -35,7 +35,9 @@ const app = {
     const st = this.store.settings;
     this.sfx.setVolume(st.volume);
     this.sfx.setMuted(st.muted);
-    document.documentElement.classList.toggle('reduced-motion', this.reducedMotion);
+    const html = document.documentElement;
+    html.classList.toggle('reduced-motion', this.reducedMotion);
+    for (const level of ['max', 'mid', 'low']) html.classList.toggle(`intensity-${level}`, st.intensity === level);
   },
 };
 
