@@ -90,3 +90,24 @@ export function menuIcon(name) {
   };
   return s('svg', { viewBox: '0 0 32 32', width: 30, height: 30, 'aria-hidden': 'true' }, ...(shapes[name] ?? []));
 }
+
+const CAPSULE_COLOR = {
+  COMMON: '#b9aee0', UNCOMMON: '#21f0a5', RARE: '#29e3ff', EPIC: '#c86bff', LEGENDARY: 'rainbow',
+};
+
+/** ガチャのカプセル。上半分の色でレアリティをほのめかす */
+export function capsuleIcon(rarity, { size = 56 } = {}) {
+  const id = `cap-${Math.random().toString(36).slice(2, 8)}`;
+  const color = CAPSULE_COLOR[rarity] ?? CAPSULE_COLOR.COMMON;
+  const top = color === 'rainbow' ? `url(#${id})` : color;
+  return s('svg', { viewBox: '0 0 64 64', width: size, height: size, class: 'capsule-icon', 'aria-hidden': 'true' },
+    s('defs', {}, color === 'rainbow'
+      ? s('linearGradient', { id, x1: '0', y1: '0', x2: '1', y2: '0' },
+        ...['#ff6f91', '#ffd21f', '#21f0a5', '#29e3ff', '#c86bff'].map((c, i) => s('stop', { offset: `${i * 25}%`, 'stop-color': c })))
+      : null),
+    s('path', { d: 'M6 32 A26 26 0 0 1 58 32 Z', fill: top, stroke: INK, 'stroke-width': 4 }),
+    s('path', { d: 'M6 32 A26 26 0 0 0 58 32 Z', fill: '#ffffff', stroke: INK, 'stroke-width': 4 }),
+    s('rect', { x: 4, y: 29, width: 56, height: 6, rx: 3, fill: INK }),
+    s('path', { d: 'M17 18 Q23 11 32 10', stroke: '#fff', 'stroke-width': 4, fill: 'none', 'stroke-linecap': 'round', opacity: 0.85 }),
+    s('text', { x: 32, y: 52, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 900, fill: INK }, '?'));
+}
