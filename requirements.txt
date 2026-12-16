@@ -1,0 +1,4 @@
+# m720q (Ubuntu) の venv 用。開発機では flake.nix の nixpkgs から同じ系列を使う。
+Django==5.2.19
+gunicorn==26.0.0
+whitenoise==6.12.0
