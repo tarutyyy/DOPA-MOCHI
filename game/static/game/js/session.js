@@ -15,6 +15,21 @@ import { judge, scaledWindows } from './timing.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** シード付き乱数(mulberry32)。オンラインでは両端末が同じ譜面・同じレア判定になる */
+export function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** 相方の判定がこれだけ遅れても届かなければ MISS にする(通信の遅れ・切断対策) */
+const REMOTE_GRACE_MS = 1500;
+
 export class GameSession extends Emitter {
   /**
    * @param {object} opts
@@ -24,21 +39,24 @@ export class GameSession extends Emitter {
    * @param {(id:string)=>boolean} opts.isOwned 図鑑の獲得状況
    * @param {number} [opts.inputOffsetMs] 判定補正
    * @param {()=>number} [opts.clock] 実時間(ms, performance.now 基準)
+   * @param {number} [opts.seed] オンライン用。指定すると譜面とレア判定がシードで決まる
+   * @param {object} [opts.controllers] 操作者の上書き(テスト・ボット用)
    */
-  constructor({ mode, humanRole, difficulty, isOwned, inputOffsetMs = 0, clock = () => performance.now(), rand = Math.random }) {
+  constructor({ mode, humanRole, difficulty, isOwned, inputOffsetMs = 0, clock = () => performance.now(), rand = Math.random, seed = null, controllers = null }) {
     super();
     this.mode = mode;
     this.humanRole = humanRole;
     this.diff = DIFFICULTY[difficulty] ?? DIFFICULTY.normal;
     this.windows = scaledWindows(this.diff.windowScale);
-    this.controllers = assignControllers(mode, humanRole);
+    this.controllers = controllers ?? assignControllers(mode, humanRole);
     this.cpu = new CpuPartner(this.diff.cpu, this.diff.windowScale, rand);
     this.isOwned = isOwned;
     this.offset = inputOffsetMs;
     this.realClock = clock;
     this.rand = rand;
 
-    this.chart = buildChart(this.diff, rand);
+    this.seed = seed;
+    this.chart = buildChart(this.diff, seed === null ? rand : seededRandom(seed));
     this.byId = new Map(this.chart.notes.map((n) => [n.id, n]));
     /** 判定状態: id -> {grade, at, human} */
     this.results = new Map();
@@ -54,6 +72,9 @@ export class GameSession extends Emitter {
     this.drag = null; // { pos, phrase, last: order, chainOk, insideSince }
     /** CPU のかえす手の位置(描画用) */
     this.cpuHand = null;
+    /** オンラインの相方の手の位置 */
+    this.remoteHand = null;
+    this.partnerConnected = mode === 'online';
 
     this.phase = 'idle'; // idle | running | paused | finished
     this.startReal = 0;
@@ -126,6 +147,10 @@ export class GameSession extends Emitter {
         continue;
       }
       const ctrl = this.controllers[n.role];
+      if (ctrl === 'remote') {
+        if (this.#targetFixed(n) && t > n.t + late + REMOTE_GRACE_MS) this.#judge(n, null, false, 'timeout');
+        continue;
+      }
       if (ctrl === 'cpu') {
         if (!this.#targetFixed(n)) continue;
         if (!this.cpuPlan.has(n.id)) this.cpuPlan.set(n.id, this.cpu.plan(n.t, this.board.combo));
@@ -235,10 +260,45 @@ export class GameSession extends Emitter {
     return { accepted: false, reason: 'not-your-measure' };
   }
 
+  // ---------- オンラインの相方 ----------
+  /** 相方の端末で出た判定を反映する。delta は相方の目標時刻とのずれ(ms) */
+  applyRemote({ id, grade, delta, chain = 0 }) {
+    if (this.phase === 'idle' || this.phase === 'finished') return;
+    const n = this.byId.get(id);
+    if (!n || this.controllers[n.role] !== 'remote' || this.results.has(n.id)) return;
+    const actedAt = delta === null || delta === undefined ? null : n.t + delta;
+    this.#judge(n, actedAt, false, 'remote', grade, Number.isFinite(chain) ? Math.max(0, chain) : 0);
+  }
+
+  applyRemoteOops() {
+    if (this.phase !== 'running') return;
+    this.board.combo = 0;
+    this.#setFever(false);
+    const role = Object.keys(this.controllers).find((r) => this.controllers[r] === 'remote');
+    this.emit('oops', { role, at: this.now(), combo: 0, remote: true });
+  }
+
+  setRemoteHand(pos, down) {
+    this.remoteHand = { pos, down, at: this.now() };
+  }
+
+  /** 相方が切断した: その役割を CPU に切り替えて続ける */
+  partnerLeft() {
+    if (!this.partnerConnected) return;
+    this.partnerConnected = false;
+    for (const role of Object.keys(this.controllers)) {
+      if (this.controllers[role] === 'remote') this.controllers[role] = 'cpu';
+    }
+    this.remoteHand = null;
+    this.emit('partner-left');
+  }
+
   // ---------- 判定 ----------
-  #judge(n, actedAt, human, reason = 'input') {
+  #judge(n, actedAt, human, reason = 'input', forcedGrade = null, remoteChain = 0) {
     const delta = actedAt === null ? Infinity : actedAt - n.t;
-    const j = actedAt === null ? { grade: 'MISS', early: false, late: true } : judge(delta, this.windows);
+    let j = actedAt === null ? { grade: 'MISS', early: false, late: true } : judge(delta, this.windows);
+    // 相方の端末で決まった判定はそのまま使う(両端末の表示をそろえる)
+    if (forcedGrade && forcedGrade !== j.grade) j = { ...j, grade: forcedGrade };
     const { grade } = j;
     this.results.set(n.id, { grade, at: actedAt, human });
 
@@ -248,7 +308,8 @@ export class GameSession extends Emitter {
       if (twin && actedAt !== null && grade !== 'MISS') twin.t = actedAt + this.chart.measureMs;
     }
 
-    let gained = this.board.addAction(grade, { human });
+    // オンラインは 2 人の判定をまとめた「チームの精度」にする(両端末で同じレア判定・同じスコアにするため)
+    let gained = this.board.addAction(grade, { human: human || this.mode === 'online' });
     if (gained && this.fever) {
       const extra = Math.round(gained * (RHYTHM.feverMultiplier - 1));
       this.board.score += extra;
@@ -271,7 +332,11 @@ export class GameSession extends Emitter {
     this.#setFever(grade !== 'MISS' && this.board.combo >= RHYTHM.feverCombo);
 
     // 一筆つなぎ: 長押しのまま、フレーズの最初から最後まで MISS なしでつないだ
-    let chain = 0;
+    let chain = remoteChain;
+    if (chain) {
+      this.board.score += chain;
+      gained += chain;
+    }
     if (human && n.role === ROLES.FLIP && this.drag) {
       if (grade === 'MISS') this.drag.chainOk = false;
       if (this.drag.chainOk && n.order === n.count - 1 && n.count >= 2) {
@@ -331,10 +396,12 @@ export class GameSession extends Emitter {
 
   #completeMochi() {
     const quality = this.progress.quality;
+    // オンラインでは餅ごとにシードから乱数を作り、両端末で同じレアリティになるようにする
+    const rand = this.seed === null ? this.rand : seededRandom((this.seed ^ Math.imul(this.mochis.length + 1, 0x9e3779b1)) >>> 0);
     const result = rollMochi(
       { quality, combo: this.board.combo, accuracy: this.board.accuracy },
       (id) => this.isOwned(id) || this.mochis.some((m) => m.type.id === id),
-      this.rand,
+      rand,
     );
     const bonus = this.board.addMochiBonus(result.rarity, quality);
     const mochi = { ...result, quality: Math.round(quality), bonus, index: this.mochis.length };

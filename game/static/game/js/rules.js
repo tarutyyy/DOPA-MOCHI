@@ -28,11 +28,12 @@ export class TurnManager {
   }
 }
 
-/** 誰がどの役割を操作するか。controller は 'human' | 'cpu' */
+/** 誰がどの役割を操作するか。controller は 'human' | 'cpu' | 'remote' */
 export function assignControllers(mode, humanRole) {
   if (mode === 'local') return { [ROLES.POUND]: 'human', [ROLES.FLIP]: 'human' };
   const other = humanRole === ROLES.POUND ? ROLES.FLIP : ROLES.POUND;
-  return { [humanRole]: 'human', [other]: 'cpu' };
+  // online: 相方は別の端末の人間(判定はネットワーク越しに届く)
+  return { [humanRole]: 'human', [other]: mode === 'online' ? 'remote' : 'cpu' };
 }
 
 export function otherRole(role) {
