@@ -23,3 +23,6 @@ result-*
 .vscode/
 .idea/
 .DS_Store
+
+# Claude Code のローカル設定
+.claude/
