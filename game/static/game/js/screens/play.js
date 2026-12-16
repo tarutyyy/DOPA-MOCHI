@@ -142,7 +142,7 @@ export function playScreen(root, app) {
       e.preventDefault();
       if (!isPlaying() || activePointer !== null) return;
       activePointer = e.pointerId;
-      canvas.setPointerCapture?.(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* 取得できなくても長押しは続けられる */ }
       const pos = stage.toMochi(e.clientX, e.clientY);
       stage.setPointer(pos);
       session.flipDown(pos, e.timeStamp);
@@ -455,9 +455,12 @@ export function playScreen(root, app) {
 
   session.start();
   raf = requestAnimationFrame(frame);
+  // 検証用: コンソールから進行状態を見られるようにする(ゲームの動作には使わない)
+  app.debug = { session, stages };
 
   return {
     destroy() {
+      app.debug = null;
       cancelAnimationFrame(raf);
       ctrl.abort();
       timers.forEach(clearTimeout);

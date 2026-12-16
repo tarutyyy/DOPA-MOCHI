@@ -128,13 +128,13 @@ export const LEVEL = Object.freeze({
 export const MISSIONS = Object.freeze({
   active: 3,
   templates: [
-    { type: 'perfect', label: (n) => `1 回で PERFECT を ${n} 回`, targets: [15, 25, 40] },
-    { type: 'combo', label: (n) => `${n} コンボを出す`, targets: [12, 24, 40] },
-    { type: 'mochi', label: (n) => `1 回で餅を ${n} 個作る`, targets: [4, 6, 8] },
-    { type: 'golden', label: (n) => `金の音符を ${n} 個とる`, targets: [1, 2, 3] },
-    { type: 'chain', label: (n) => `○ を一筆で ${n} 回つなぐ`, targets: [3, 6, 10] },
+    { type: 'perfect', label: (n) => `1 回で PERFECT を ${n} 回`, targets: [40, 60, 80] },
+    { type: 'combo', label: (n) => `${n} コンボを出す`, targets: [24, 40, 60] },
+    { type: 'mochi', label: (n) => `1 回で餅を ${n} 個作る`, targets: [7, 9, 11] },
+    { type: 'golden', label: (n) => `金の音符を ${n} 個とる`, targets: [3, 4, 5] },
+    { type: 'chain', label: (n) => `○ を一筆で ${n} 回つなぐ`, targets: [5, 8, 11] },
     { type: 'rarity', label: (n) => `${['', 'アンコモン', 'レア', 'エピック', 'レジェンド'][n]} 以上の餅を作る`, targets: [2, 3, 4] },
-    { type: 'fever', label: (n) => `FEVER に ${n} 回入る`, targets: [1, 2, 3] },
+    { type: 'fever', label: (n) => `FEVER に ${n} 回入る`, targets: [2, 3, 4] },
   ],
 });
 

@@ -437,7 +437,7 @@ dialog.detail::backdrop { background: rgba(11, 0, 22, .7); }
 /* ---------- レスポンシブ ---------- */
 @media (max-width: 760px) {
   .stage-row.split { grid-template-columns: 1fr; }
-  .split .stage-wrap { height: clamp(200px, calc((100dvh - 320px) / 2), 420px); }
+  .split .stage-wrap { height: clamp(190px, calc((100dvh - 380px) / 2), 420px); }
 }
 @media (max-width: 520px) {
   .menu { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -450,7 +450,9 @@ dialog.detail::backdrop { background: rgba(11, 0, 22, .7); }
   .judge-perfect { font-size: 1.9rem; }
   .sticker { font-size: 1.3rem; }
   .action-btn { min-height: 84px; font-size: 1.5rem; }
-  .stage-wrap { height: clamp(260px, calc(100dvh - 290px), 560px); }
+  .stage-wrap { height: clamp(260px, calc(100dvh - 300px), 560px); }
+  .flip-hint { font-size: .78rem; }
+  .local .flip-hint { display: none; }
   .result-stats, .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .result-stats .stat:last-child { grid-column: span 2; }
   .history li { grid-template-columns: 5.8em 1fr; }

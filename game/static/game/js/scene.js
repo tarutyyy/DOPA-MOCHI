@@ -290,7 +290,8 @@ export class Stage {
     if (role === 'pound') this.#farKine(s, x, y, size);
     this.#character(x, y, size, p.hue, s, { squash });
     // 名札
-    this.#tag(x, y - size * 1.2, `${p.label}${s.controllers[role] === 'cpu' ? '(CPU)' : ''}`, role);
+    // 名札はキャラの左横(上のリズムレーンと杵に重ならない位置)
+    this.#tag(x - size * 1.75, y - size * 0.2, `${p.label}${s.controllers[role] === 'cpu' ? '(CPU)' : ''}`, role);
   }
 
   /** 奥の人が振り上げる杵。つく瞬間に手前(餅)へ向かって大きくなりながら振り下ろす */
