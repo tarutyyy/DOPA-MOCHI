@@ -9,7 +9,7 @@ export class ScoreBoard {
   score = 0;
   combo = 0;
   maxCombo = 0;
-  counts = { PERFECT: 0, GREAT: 0, GOOD: 0, MISS: 0 };
+  counts = { CRITICAL: 0, PERFECT: 0, GREAT: 0, GOOD: 0, MISS: 0 };
   humanActions = 0;
   humanAccuracySum = 0;
 
@@ -50,7 +50,7 @@ export class MochiProgress {
 
   add(grade) {
     this.actions += 1;
-    this.pointsSum += JUDGE.points[grade];
+    this.pointsSum += Math.min(100, JUDGE.points[grade]); // CRITICAL の上乗せはスコアだけ。品質は PERFECT と同じ扱い
   }
 
   get quality() {

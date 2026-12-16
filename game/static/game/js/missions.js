@@ -26,7 +26,8 @@ export function missionLabel(m) {
 export function missionValue(m, result) {
   const s = result.stats ?? {};
   switch (m.type) {
-    case 'perfect': return result.counts?.PERFECT ?? 0;
+    case 'perfect': return (result.counts?.PERFECT ?? 0) + (result.counts?.CRITICAL ?? 0);
+    case 'critical': return s.critical ?? 0; // 人間の CRITICAL だけ数える
     case 'combo': return result.maxCombo;
     case 'mochi': return result.completed;
     case 'golden': return s.golden ?? 0;

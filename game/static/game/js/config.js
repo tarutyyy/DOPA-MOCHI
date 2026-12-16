@@ -23,12 +23,15 @@ export const RHYTHM = Object.freeze({
 
 // 判定窓(ms, 目標時刻との差の絶対値)。難易度ごとに windowScale を掛ける。
 export const JUDGE = Object.freeze({
-  windows: { PERFECT: 45, GREAT: 90, GOOD: 150 },
-  points: { PERFECT: 100, GREAT: 70, GOOD: 40, MISS: 0 }, // 1 操作の基礎点 & 品質点
-  accuracy: { PERFECT: 1, GREAT: 0.75, GOOD: 0.45, MISS: 0 },
+  // CRITICAL は PERFECT のさらに中心。狙って出すとご褒美が大きい
+  windows: { CRITICAL: 16, PERFECT: 45, GREAT: 90, GOOD: 150 },
+  points: { CRITICAL: 130, PERFECT: 100, GREAT: 70, GOOD: 40, MISS: 0 }, // 1 操作の基礎点 & 品質点(品質は 100 で頭打ち)
+  accuracy: { CRITICAL: 1, PERFECT: 1, GREAT: 0.75, GOOD: 0.45, MISS: 0 },
 });
-export const GRADES = Object.freeze(['PERFECT', 'GREAT', 'GOOD', 'MISS']);
-export const GRADE_LABEL = Object.freeze({ PERFECT: 'PERFECT!', GREAT: 'GREAT', GOOD: 'GOOD', MISS: 'MISS' });
+export const GRADES = Object.freeze(['CRITICAL', 'PERFECT', 'GREAT', 'GOOD', 'MISS']);
+export const GRADE_LABEL = Object.freeze({ CRITICAL: 'CRITICAL!!!', PERFECT: 'PERFECT!!', GREAT: 'GREAT', GOOD: 'GOOD', MISS: 'MISS' });
+/** PERFECT 以上(CRITICAL を含む) */
+export const isPerfectOrBetter = (g) => g === 'CRITICAL' || g === 'PERFECT';
 
 // patterns: 1 小節の中で音符を置く 8 分音符のマス(0〜7)。空いているマスは休符。○ の数 = 音符の数(1〜4)
 export const DIFFICULTY = Object.freeze({
@@ -128,7 +131,8 @@ export const LEVEL = Object.freeze({
 export const MISSIONS = Object.freeze({
   active: 3,
   templates: [
-    { type: 'perfect', label: (n) => `1 回で PERFECT を ${n} 回`, targets: [40, 60, 80] },
+    { type: 'perfect', label: (n) => `1 回で PERFECT 以上を ${n} 回`, targets: [40, 60, 80] },
+    { type: 'critical', label: (n) => `1 回で CRITICAL を ${n} 回`, targets: [5, 10, 15] },
     { type: 'combo', label: (n) => `${n} コンボを出す`, targets: [24, 40, 60] },
     { type: 'mochi', label: (n) => `1 回で餅を ${n} 個作る`, targets: [7, 9, 11] },
     { type: 'golden', label: (n) => `金の音符を ${n} 個とる`, targets: [3, 4, 5] },

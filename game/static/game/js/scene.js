@@ -94,7 +94,7 @@ export class Stage {
       else this.lastFlip = { at: e.at, grade, miss: true };
       return;
     }
-    const strength = grade === 'PERFECT' ? 1 : grade === 'GREAT' ? 0.8 : 0.6;
+    const strength = grade === 'CRITICAL' ? 1.25 : grade === 'PERFECT' ? 1 : grade === 'GREAT' ? 0.8 : 0.6;
     if (note.role === 'pound') {
       this.lastPound = { at: e.at, grade };
       this.lastHit = { at: e.at, kind: 'pound', strength };
@@ -107,7 +107,7 @@ export class Stage {
       const p = this.toPx(note.pos);
       this.ripples.push({ x: p.x, y: p.y, at: now, color: note.golden ? PALETTE.gold : PALETTE.flip });
     }
-    if (note.golden || (e.fever && grade === 'PERFECT')) this.#requestFlash(now, note.golden ? PALETTE.gold : '#ffffff');
+    if (note.golden || grade === 'CRITICAL' || (e.fever && grade === 'PERFECT')) this.#requestFlash(now, note.golden ? PALETTE.gold : grade === 'CRITICAL' ? '#ff2bd6' : '#ffffff');
   }
 
   onMochi(m, now) {

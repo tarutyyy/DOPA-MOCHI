@@ -50,7 +50,7 @@ export class Sfx {
 
   #tone({ type = 'sine', freq, to, dur = 0.15, gain = 0.4, delay = 0, attack = 0.005 }) {
     const c = this.#ctx;
-    const t = c.currentTime + delay;
+    const t = c.currentTime + Math.max(0, delay); // 負の時刻は Web Audio が例外にするので 0 に切り詰める
     const o = c.createOscillator();
     const g = c.createGain();
     o.type = type;
@@ -66,7 +66,7 @@ export class Sfx {
 
   #burst({ dur = 0.08, gain = 0.3, filter = 'lowpass', freq = 1200, q = 1, delay = 0 }) {
     const c = this.#ctx;
-    const t = c.currentTime + delay;
+    const t = c.currentTime + Math.max(0, delay); // 負の時刻は Web Audio が例外にするので 0 に切り詰める
     const src = c.createBufferSource();
     src.buffer = this.#noiseBuffer();
     const f = c.createBiquadFilter();
@@ -84,30 +84,72 @@ export class Sfx {
   /** 杵が餅に当たる「ぺったん」 */
   pound(grade) {
     if (!this.#ready) return;
-    const strong = grade === 'PERFECT' ? 1 : grade === 'GREAT' ? 0.85 : 0.65;
-    this.#tone({ type: 'sine', freq: 150, to: 55, dur: 0.18, gain: 0.7 * strong });
+    const strong = grade === 'CRITICAL' ? 1.2 : grade === 'PERFECT' ? 1 : grade === 'GREAT' ? 0.85 : 0.65;
+    this.#tone({ type: 'sine', freq: 150, to: 50, dur: 0.2, gain: 0.7 * strong });
     this.#burst({ dur: 0.07, gain: 0.35 * strong, freq: 900 });
+    if (grade === 'CRITICAL') this.#burst({ dur: 0.04, gain: 0.3, filter: 'highpass', freq: 4000 }); // 「パキッ」
   }
 
   /** 餅を返す「ぺちっ」 */
   flip(grade) {
     if (!this.#ready) return;
-    const strong = grade === 'PERFECT' ? 1 : 0.75;
+    const strong = grade === 'CRITICAL' ? 1.15 : grade === 'PERFECT' ? 1 : 0.75;
     this.#burst({ dur: 0.05, gain: 0.3 * strong, filter: 'bandpass', freq: 2200, q: 2 });
     this.#tone({ type: 'triangle', freq: 420, to: 300, dur: 0.07, gain: 0.18 * strong });
   }
 
-  /** 判定の上乗せ音。PERFECT は高い鈴、GREAT は短いチャイム */
-  grade(grade, combo = 0) {
+  /**
+   * 判定の上乗せ音。
+   * - CRITICAL: 低い「ドゥン」+ 和音の「キラーン」+ 高音のシャワー
+   * - PERFECT: 鈴。PERFECT 以上が続くほど、五音音階で 1 段ずつ高くなる(連続の気持ちよさ)
+   * - GREAT: 短いチャイム / MISS: ブザー
+   */
+  grade(grade, combo = 0, streak = 0) {
     if (!this.#ready) return;
-    const lift = Math.min(combo, 60) * 4; // コンボが続くと少しずつ音程が上がる
-    if (grade === 'PERFECT') {
-      this.#tone({ type: 'triangle', freq: 1320 + lift, dur: 0.18, gain: 0.16, delay: 0.01 });
-      this.#tone({ type: 'sine', freq: 1980 + lift, dur: 0.12, gain: 0.08, delay: 0.03 });
+    const PENTA = [0, 2, 4, 7, 9];
+    const step = Math.min(streak, 24);
+    const ladder = 2 ** ((PENTA[step % 5] + 12 * Math.floor(step / 5)) / 12);
+    const lift = 1 + Math.min(combo, 60) * 0.002;
+    if (grade === 'CRITICAL') {
+      this.#tone({ type: 'sine', freq: 110, to: 40, dur: 0.35, gain: 0.35 });
+      [0, 4, 7, 12].forEach((s, i) => this.#tone({ type: 'triangle', freq: 1046 * ladder * lift * 2 ** (s / 12), dur: 0.28, gain: 0.07, delay: 0.005 + i * 0.012 }));
+      this.#tone({ type: 'sawtooth', freq: 2093 * ladder, to: 4186 * ladder, dur: 0.18, gain: 0.03, delay: 0.02 });
+      this.#burst({ dur: 0.35, gain: 0.07, filter: 'highpass', freq: 9000, delay: 0.02 });
+    } else if (grade === 'PERFECT') {
+      this.#tone({ type: 'triangle', freq: 1046 * ladder * lift, dur: 0.18, gain: 0.15, delay: 0.01 });
+      this.#tone({ type: 'sine', freq: 1568 * ladder * lift, dur: 0.12, gain: 0.07, delay: 0.03 });
+      if (streak >= 8) this.#burst({ dur: 0.12, gain: 0.04, filter: 'highpass', freq: 9000, delay: 0.02 });
     } else if (grade === 'GREAT') {
-      this.#tone({ type: 'triangle', freq: 990 + lift, dur: 0.12, gain: 0.1, delay: 0.01 });
+      this.#tone({ type: 'triangle', freq: 880 * lift, dur: 0.12, gain: 0.1, delay: 0.01 });
     } else if (grade === 'MISS') {
       this.#tone({ type: 'square', freq: 140, to: 90, dur: 0.22, gain: 0.12 });
+    }
+  }
+
+  /** PERFECT 以上の連続の節目(10, 20, 30…)で鳴るファンファーレ */
+  streak(n) {
+    if (!this.#ready) return;
+    const base = 659 * 2 ** (Math.min(n / 10, 4) * 2 / 12);
+    [0, 4, 7, 11, 14].forEach((s, i) => this.#tone({ type: 'square', freq: base * 2 ** (s / 12), dur: 0.12, gain: 0.05, delay: i * 0.045 }));
+  }
+
+  // ---------- ガチャ(カプセル) ----------
+  /** カプセルがガタガタ揺れる音 */
+  rattle(intensity = 1) {
+    if (!this.#ready) return;
+    for (let i = 0; i < 4; i += 1) this.#burst({ dur: 0.03, gain: 0.08 * intensity, filter: 'bandpass', freq: 1400 + i * 300, q: 3, delay: i * 0.07 });
+  }
+
+  /** カプセルが開く「ポンッ」と、レアリティに応じた当たり音 */
+  capsuleOpen(rarityIndex) {
+    if (!this.#ready) return;
+    this.#tone({ type: 'sine', freq: 300, to: 900, dur: 0.08, gain: 0.2 });
+    this.#burst({ dur: 0.06, gain: 0.15, filter: 'highpass', freq: 2500 });
+    if (rarityIndex >= 2) this.complete(rarityIndex);
+    if (rarityIndex >= 4) {
+      // 確定演出: 長い上昇音 + 鐘
+      this.#tone({ type: 'sawtooth', freq: 220, to: 1760, dur: 0.7, gain: 0.05 });
+      [0, 7, 12, 19, 24].forEach((s, i) => this.#tone({ type: 'sine', freq: 523 * 2 ** (s / 12), dur: 0.6, gain: 0.08, delay: 0.3 + i * 0.08 }));
     }
   }
 
@@ -205,7 +247,7 @@ export class Sfx {
   riser(delay = 0, dur = 1.2) {
     if (!this.#ready) return;
     const c = this.#ctx;
-    const t0 = c.currentTime + delay;
+    const t0 = c.currentTime + Math.max(0, delay); // 負の時刻は Web Audio が例外にするので 0 に切り詰める
     const src = c.createBufferSource();
     src.buffer = this.#noiseBuffer();
     src.loop = true;

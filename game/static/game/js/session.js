@@ -4,7 +4,7 @@
 // 呼びかけと応答:
 //   かえす小節 … かえす担当が、餅の上の ○ を順番に、縮む輪が重なるタイミングで長押しのままつなぐ
 //   つく小節   … つく担当が、直前のかえす小節と同じリズムでつく(目標時刻は、かえす側が実際に押した時刻 + 1 小節)
-import { DIFFICULTY, RHYTHM, ROLES } from './config.js';
+import { DIFFICULTY, isPerfectOrBetter, RHYTHM, ROLES } from './config.js';
 import { buildChart, measureAt } from './chart.js';
 import { CpuPartner } from './cpu.js';
 import { Emitter } from './events.js';
@@ -47,7 +47,7 @@ export class GameSession extends Emitter {
     this.board = new ScoreBoard();
     this.progress = new MochiProgress();
     this.mochis = [];
-    this.stats = { golden: 0, chains: 0, fevers: 0, oops: 0, bestRarity: -1 };
+    this.stats = { golden: 0, chains: 0, fevers: 0, oops: 0, critical: 0, perfectStreak: 0, bestPerfectStreak: 0 };
     this.fever = false;
 
     /** かえすの長押し状態(人間) */
@@ -255,13 +255,19 @@ export class GameSession extends Emitter {
       gained += extra;
     }
     let goldenHit = false;
-    if (n.golden && (grade === 'PERFECT' || grade === 'GREAT')) {
+    if (n.golden && (isPerfectOrBetter(grade) || grade === 'GREAT')) {
       this.board.score += RHYTHM.goldenBonus;
       gained += RHYTHM.goldenBonus;
       goldenHit = true;
       if (human) this.stats.golden += 1;
     }
     this.progress.add(grade);
+    if (human) {
+      if (grade === 'CRITICAL') this.stats.critical += 1;
+      // PERFECT 以上の連続(効果音の音程が上がっていく)
+      this.stats.perfectStreak = isPerfectOrBetter(grade) ? this.stats.perfectStreak + 1 : 0;
+      this.stats.bestPerfectStreak = Math.max(this.stats.bestPerfectStreak, this.stats.perfectStreak);
+    }
     this.#setFever(grade !== 'MISS' && this.board.combo >= RHYTHM.feverCombo);
 
     // 一筆つなぎ: 長押しのまま、フレーズの最初から最後まで MISS なしでつないだ
@@ -277,7 +283,7 @@ export class GameSession extends Emitter {
     }
 
     this.emit('note', {
-      note: n, grade, human, early: j.early, late: j.late, delta, gained, reason, goldenHit, chain,
+      note: n, grade, human, early: j.early, late: j.late, delta, gained, reason, goldenHit, chain, perfectStreak: this.stats.perfectStreak,
       combo: this.board.combo, score: this.board.score, fever: this.fever,
       progress: this.progress.actions / RHYTHM.notesPerMochi,
       at: actedAt ?? n.t,

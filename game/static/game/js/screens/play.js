@@ -1,9 +1,9 @@
 // ゲーム画面(COUNTDOWN と PLAYING)。セッションのイベントを、描画・演出・音に振り分ける。
 // 1 人プレイ: 自分の役割の一人称視点を 1 つ。2 人プレイ: つく視点とかえす視点を並べる(分割画面)。
-import { mochiIcon } from '../art.js';
+import { capsuleIcon } from '../art.js';
 import { measureAt } from '../chart.js';
 import {
-  COMBO_TIERS, COUNTDOWN, GRADE_LABEL, KEYS, RARITIES, RARITY_LABEL, RARITY_RULE, RHYTHM, ROLE_LABEL,
+  COMBO_TIERS, COUNTDOWN, GRADE_LABEL, isPerfectOrBetter, KEYS, RARITIES, RARITY_LABEL, RARITY_RULE, RHYTHM, ROLE_LABEL,
 } from '../config.js';
 import { formatNumber, h } from '../dom.js';
 import { bump, floatText, FxLayer } from '../fx.js';
@@ -205,23 +205,37 @@ export function playScreen(root, app) {
     if (a.grade !== 'MISS') {
       if (a.note.role === 'pound') app.sfx.pound(a.grade); else app.sfx.flip(a.grade);
     }
-    app.sfx.grade(a.grade, a.combo);
+    app.sfx.grade(a.grade, a.combo, a.human ? a.perfectStreak : 0);
 
     const spot = spotFor(a.note);
     const wrap = wraps[spot.role];
     const fx = fxs[spot.role];
-    floatText(wrap, a.grade === 'PERFECT' ? 'PERFECT!!' : GRADE_LABEL[a.grade], {
-      x: spot.x, y: spot.y - 30, className: `judge judge-${a.grade.toLowerCase()} ${a.human ? '' : 'judge-cpu'}`, reduced, duration: 620,
+    floatText(wrap, GRADE_LABEL[a.grade], {
+      x: spot.x, y: spot.y - 30, className: `judge judge-${a.grade.toLowerCase()} ${a.human ? '' : 'judge-cpu'}`, reduced, duration: a.grade === 'CRITICAL' ? 820 : 620,
     });
-    if (a.human && a.grade !== 'PERFECT' && a.grade !== 'MISS' && (a.early || a.late)) {
+    // PERFECT 以上の連続: 10 回ごとに節目
+    if (a.human && a.perfectStreak > 0 && a.perfectStreak % 10 === 0) {
+      app.sfx.streak(a.perfectStreak);
+      const w = wraps[mainRole];
+      floatText(w, `PERFECT×${a.perfectStreak} 連続!!`, { x: w.clientWidth / 2, y: 110, className: 'tier-banner streak', reduced, duration: 1000, rise: 10 });
+    }
+    if (a.human && !isPerfectOrBetter(a.grade) && a.grade !== 'MISS' && (a.early || a.late)) {
       floatText(wrap, a.early ? 'はやい' : 'おそい', { x: spot.x, y: spot.y + 2, className: 'judge-sub', reduced, duration: 520 });
     }
 
     if (a.grade !== 'MISS') {
-      const strong = a.grade === 'PERFECT';
+      const strong = isPerfectOrBetter(a.grade);
+      const critical = a.grade === 'CRITICAL';
       const pound = a.note.role === 'pound';
+      if (critical) {
+        fx.burst(spot.x, spot.y, { kind: 'rainbow', count: 36, speed: 9, shape: 'star', size: 8, gravity: 0.04, life: 750 });
+        if (a.human && wild) {
+          const c = floatText(wrap, ['会心!!', 'キマった!!', '神!!', '完璧!!'][Math.floor(Math.random() * 4)], { x: spot.x + (Math.random() - 0.5) * 120, y: spot.y - 90, className: 'sticker critical', reduced, duration: 800, rise: 30 });
+          c.style.setProperty('--rot', `${(Math.random() - 0.5) * 30}deg`);
+        }
+      }
       fx.burst(spot.x, spot.y + 10, { kind: a.fever ? 'rainbow' : pound ? 'pound' : 'flip', count: pound ? (strong ? 22 : 12) : 10, speed: pound ? 6 : 4, shape: strong ? 'star' : 'dot', size: 5 });
-      if (pound) fx.shake(wrap, strong ? 9 : a.grade === 'GREAT' ? 5 : 3);
+      if (pound || critical) fx.shake(wrap, critical ? 13 : strong ? 9 : a.grade === 'GREAT' ? 5 : 3);
       if (wild && a.human && Math.random() < (a.fever ? 0.7 : 0.35)) {
         const list = STICKERS[a.note.role];
         const sticker = floatText(wrap, list[Math.floor(Math.random() * list.length)], {
@@ -310,8 +324,7 @@ export function playScreen(root, app) {
     progressFill.style.width = '0%';
     const rIdx = RARITIES.indexOf(m.rarity);
     app.sfx.complete(rIdx);
-    const isNew = !app.store.isOwned(m.type.id) && !session.mochis.slice(0, -1).some((x) => x.type.id === m.type.id);
-    if (isNew) app.sfx.newEntry();
+    app.sfx.rattle(0.6 + rIdx * 0.2);
     const p = stages[mainRole].mochiTop;
     fxs[mainRole].burst(p.x, p.y, { kind: rIdx >= 4 ? 'rainbow' : rIdx >= 2 ? 'spark' : 'rice', count: 16 + rIdx * 12, speed: 6 + rIdx, shape: rIdx >= 2 ? 'star' : 'dot', size: 5 + rIdx });
 
@@ -320,12 +333,13 @@ export function playScreen(root, app) {
     const gap = nextR ? Math.ceil(RARITY_RULE.thresholds[nextR] - m.craftScore) : 0;
     const near = nextR && gap > 0 && gap <= 6 ? h('small.near', `あと ${gap} で${RARITY_LABEL[nextR]}!`) : null;
 
-    const card = h('div.mochi-pop', { class: `rarity-${m.rarity.toLowerCase()}` },
-      mochiIcon(m.type, { size: 44 }),
+    // ガチャ風: 中身はリザルトで開ける。カプセルの色と言葉でレアリティだけほのめかす
+    const hints = ['カプセル GET!', 'カプセル GET! ちょっと光ってる…?', 'カプセル GET!! 光ってる!', 'カプセル GET!!! 金色の予感!!', '虹色カプセル!? 確定演出!!!'];
+    const card = h('div.mochi-pop.capsule-pop', { class: `rarity-${m.rarity.toLowerCase()}` },
+      capsuleIcon(m.rarity, { size: 46 }),
       h('div',
-        h('span.rarity-chip', { class: `rarity-${m.rarity.toLowerCase()}` }, RARITY_LABEL[m.rarity], m.lucky ? ' ✦' : ''),
-        h('strong', m.type.name, isNew ? h('span.new-badge', 'NEW!') : null),
-        h('small', `品質 ${m.quality} / +${formatNumber(m.bonus)}`),
+        h('strong', hints[rIdx]),
+        h('small', `品質 ${m.quality} / +${formatNumber(m.bonus)} ・ 中身はリザルトで`),
         near));
     under.append(card);
     const dur = 1000 + rIdx * 250;
@@ -341,7 +355,7 @@ export function playScreen(root, app) {
 
     doneCount.textContent = session.mochis.length;
     bump(doneCount, { scale: 1.5, reduced });
-    doneStrip.append(h('span.done-item', { class: `rarity-${m.rarity.toLowerCase()}`, title: m.type.name }, mochiIcon(m.type, { size: 28 })));
+    doneStrip.append(h('span.done-item', { class: `rarity-${m.rarity.toLowerCase()}`, title: 'カプセル' }, capsuleIcon(m.rarity, { size: 28 })));
     scoreText.textContent = formatNumber(m.score);
   });
 
