@@ -163,6 +163,95 @@ export class Sfx {
     seq.forEach((s, i) => this.#tone({ type: 'triangle', freq: 523 * 2 ** (s / 12), dur: 0.2, gain: 0.14, delay: i * 0.1 }));
   }
 
+  // ---------- 伴奏(先読みスケジュール) ----------
+  get ready() {
+    return this.#ready;
+  }
+
+  kick(delay = 0, gain = 0.8) {
+    if (!this.#ready) return;
+    this.#tone({ type: 'sine', freq: 140, to: 42, dur: 0.22, gain, delay });
+    this.#burst({ dur: 0.02, gain: gain * 0.25, freq: 3000, delay });
+  }
+
+  snare(delay = 0, gain = 0.35) {
+    if (!this.#ready) return;
+    this.#burst({ dur: 0.14, gain, filter: 'bandpass', freq: 1800, q: 0.8, delay });
+    this.#tone({ type: 'triangle', freq: 220, to: 160, dur: 0.08, gain: gain * 0.5, delay });
+  }
+
+  hat(delay = 0, gain = 0.08, open = false) {
+    if (!this.#ready) return;
+    this.#burst({ dur: open ? 0.16 : 0.035, gain, filter: 'highpass', freq: 7000, delay });
+  }
+
+  bass(freq, delay = 0, dur = 0.22, gain = 0.22) {
+    if (!this.#ready) return;
+    this.#tone({ type: 'sawtooth', freq, dur, gain, delay, attack: 0.01 });
+    this.#tone({ type: 'sine', freq: freq / 2, dur, gain: gain * 0.8, delay, attack: 0.01 });
+  }
+
+  stab(freqs, delay = 0, gain = 0.05) {
+    if (!this.#ready) return;
+    for (const f of freqs) this.#tone({ type: 'square', freq: f, dur: 0.12, gain, delay, attack: 0.004 });
+  }
+
+  /** かえす小節の譜面の位置に鳴らす、小さな目安の音(木魚風) */
+  guide(delay = 0, golden = false) {
+    if (!this.#ready) return;
+    this.#tone({ type: 'sine', freq: golden ? 1760 : 1175, to: golden ? 1320 : 880, dur: 0.06, gain: 0.07, delay });
+  }
+
+  riser(delay = 0, dur = 1.2) {
+    if (!this.#ready) return;
+    const c = this.#ctx;
+    const t0 = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = this.#noiseBuffer();
+    src.loop = true;
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 4;
+    f.frequency.setValueAtTime(400, t0);
+    f.frequency.exponentialRampToValueAtTime(6000, t0 + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.12, t0 + dur * 0.9);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f).connect(g).connect(this.#master);
+    src.start(t0);
+    src.stop(t0 + dur + 0.05);
+  }
+
+  /** 休符でのおてつき */
+  oops() {
+    if (!this.#ready) return;
+    this.#tone({ type: 'square', freq: 320, to: 120, dur: 0.18, gain: 0.1 });
+    this.#tone({ type: 'square', freq: 330, to: 125, dur: 0.18, gain: 0.06, delay: 0.02 });
+  }
+
+  golden() {
+    if (!this.#ready) return;
+    [0, 7, 12, 16, 19, 24].forEach((s, i) => this.#tone({ type: 'triangle', freq: 1046 * 2 ** (s / 12), dur: 0.12, gain: 0.09, delay: i * 0.035 }));
+    this.#burst({ dur: 0.3, gain: 0.05, filter: 'highpass', freq: 8000 });
+  }
+
+  chain(count) {
+    if (!this.#ready) return;
+    for (let i = 0; i < count + 1; i += 1) this.#tone({ type: 'sine', freq: 880 * 2 ** ((i * 3) / 12), dur: 0.1, gain: 0.09, delay: 0.02 + i * 0.04 });
+  }
+
+  feverOn() {
+    if (!this.#ready) return;
+    this.#tone({ type: 'sawtooth', freq: 220, to: 1760, dur: 0.5, gain: 0.08 });
+    this.#burst({ dur: 0.5, gain: 0.08, filter: 'highpass', freq: 3000 });
+  }
+
+  levelUp() {
+    if (!this.#ready) return;
+    [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => this.#tone({ type: 'square', freq: 523 * 2 ** (s / 12), dur: 0.14, gain: 0.07, delay: i * 0.07 }));
+  }
+
   tick() {
     if (!this.#ready) return;
     this.#tone({ type: 'sine', freq: 1500, dur: 0.03, gain: 0.05 });
