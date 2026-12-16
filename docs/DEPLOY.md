@@ -1,6 +1,6 @@
 # デプロイ手順(m720q / Ubuntu Server + Cloudflare Tunnel)
 
-公開 URL: `https://dopa-mochi.tarutyyy.boo`
+公開 URL: `https://dopa-mochi-mock.tarutyyy.boo`
 
 ```
 ブラウザ ──HTTPS / WSS──▶ Cloudflare ──Tunnel──▶ cloudflared(m720q)──HTTP / WS──▶ daphne 127.0.0.1:8000
@@ -51,22 +51,38 @@ sudo bash ~/setup-m720q.sh
 
 ## 2. Cloudflare Tunnel
 
-既存の Tunnel があるかどうかで手順が分かれる(未確認事項。`docs/QUESTIONS.md` 参照)。
+公開 URL: `https://dopa-mochi-mock.tarutyyy.boo`
 
-### A. ダッシュボード管理の Tunnel(トークン方式)を使う場合
+### A. ダッシュボード管理の Tunnel(トークン方式)を使う場合 — m720q ではこの方式で構築済み
 
-1. Cloudflare Zero Trust → Networks → Tunnels で Tunnel を作成(既存があればそれを選ぶ)。
-2. 新規の場合、表示される `cloudflared service install <TOKEN>` を m720q で実行する
-   (トークンは画面からコピーして直接貼る。ファイル・履歴・チャットに残さない。`HISTCONTROL=ignorespace` で先頭に空白を入れるなど)。
-   これで `cloudflared.service` が systemd に登録される。
-3. Public Hostname を追加: `dopa-mochi.tarutyyy.boo` → `HTTP` `127.0.0.1:8000`。
+1. m720q に cloudflared を入れる(Cloudflare 公式の apt リポジトリ。https://pkg.cloudflare.com/ の「Any Debian Based Distribution」)
+
+   ```bash
+   sudo mkdir -p --mode=0755 /usr/share/keyrings
+   curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+   echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
+   sudo apt-get update && sudo apt-get install cloudflared
+   ```
+
+2. Cloudflare Zero Trust → Networks → Tunnels で Tunnel を作成(種類 Cloudflared)。
+3. 表示される `sudo cloudflared service install <TOKEN>` を m720q で実行する
+   (トークンは画面からコピーして直接貼る。ファイル・履歴・チャットに残さない)。
+   `cloudflared.service` が systemd に登録され、ダッシュボードで HEALTHY になる。
+4. 「Add published application」(Public Hostname / Routes)で次を設定して保存する。DNS の CNAME は自動で作られる。
+   - Subdomain: `dopa-mochi-mock` / Domain: `tarutyyy.boo`
+   - Service URL: `http://127.0.0.1:8000`(**http**。HTTPS 化は Cloudflare 側で行い、`127.0.0.1` 間の通信は m720q の外に出ない)
+   - Path・Additional application settings は空欄・既定のまま
+5. SSL/TLS → Edge Certificates → **Always Use HTTPS** をオン(`http://` で来た人を `https://` へ)。
+
+ホスト名を変えるときは、m720q の `/etc/dopa-mochi/dopa-mochi.env` の `DJANGO_ALLOWED_HOSTS` と
+`DJANGO_CSRF_TRUSTED_ORIGINS` も同じ名前に変えて `sudo systemctl restart dopa-mochi` する(違うと 400 になり、WebSocket も拒否される)。
 
 ### B. ローカル管理の Tunnel(config.yml 方式)を使う場合
 
 ```bash
 cloudflared tunnel login                          # ブラウザで認証(cert.pem が作られる)
 cloudflared tunnel create dopa-mochi              # 新規。既存なら不要
-cloudflared tunnel route dns dopa-mochi dopa-mochi.tarutyyy.boo
+cloudflared tunnel route dns dopa-mochi dopa-mochi-mock.tarutyyy.boo
 sudo cp /srv/dopa-mochi/app/deploy/cloudflared-config.example.yml /etc/cloudflared/config.yml
 sudoedit /etc/cloudflared/config.yml              # <TUNNEL_UUID> を置き換える
 sudo cloudflared service install
@@ -82,9 +98,9 @@ sudo systemctl enable --now cloudflared
 # WebSocket が通るか(101 Switching Protocols が返ればよい)
 curl -s -o /dev/null -w '%{http_code}\n' -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
   -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
-  -H 'Origin: https://dopa-mochi.tarutyyy.boo' https://dopa-mochi.tarutyyy.boo/ws/play/
-curl -sI https://dopa-mochi.tarutyyy.boo/ | head -5          # 200、X-Robots-Tag: noindex
-curl -s https://dopa-mochi.tarutyyy.boo/robots.txt          # Disallow: /
+  -H 'Origin: https://dopa-mochi-mock.tarutyyy.boo' https://dopa-mochi-mock.tarutyyy.boo/ws/play/
+curl -sI https://dopa-mochi-mock.tarutyyy.boo/ | head -5          # 200、X-Robots-Tag: noindex
+curl -s https://dopa-mochi-mock.tarutyyy.boo/robots.txt          # Disallow: /
 ```
 
 HTTPS へのリダイレクトと HSTS は Cloudflare 側(SSL/TLS → Edge Certificates の「Always Use HTTPS」)で行う。
@@ -96,7 +112,7 @@ Django 側で行いたい場合は環境ファイルに `DJANGO_SECURE_SSL_REDIR
 授業関係者だけに見せたい場合は Access でメール認証をかけるのを推奨する。適用するかどうかは所有者が判断する。
 
 1. Zero Trust → Access → Applications → Add an application → **Self-hosted**
-2. Application domain: `dopa-mochi.tarutyyy.boo`
+2. Application domain: `dopa-mochi-mock.tarutyyy.boo`
 3. Policy: Action **Allow**、Include → **Emails ending in** `@<学内ドメイン>`(例。実際のドメインは所有者が決める)
 4. Authentication: **One-time PIN**(メールに届くコードでログイン)
 5. Session duration は 24 時間程度
@@ -145,7 +161,7 @@ sudo systemctl disable --now dopa-mochi
 sudo rm /etc/systemd/system/dopa-mochi.service && sudo systemctl daemon-reload
 sudo rm -rf /srv/dopa-mochi /etc/dopa-mochi
 sudo userdel dopamochi
-# Tunnel の Public Hostname(または config.yml の ingress)から dopa-mochi.tarutyyy.boo を削除
+# Tunnel の Public Hostname(または config.yml の ingress)から dopa-mochi-mock.tarutyyy.boo を削除
 ```
 
 ## ローカルでの本番相当確認(開発機)

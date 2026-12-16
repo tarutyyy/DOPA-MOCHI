@@ -8,7 +8,7 @@
 - ゲーム本体は **Vanilla JS**(ES Modules、ビルドなし、フレームワークなし、外部 CDN・外部フォントなし)。
 - **Django は配信と中継だけ**を担当します(シェル HTML 1 枚 + 静的ファイル + オンライン協力の WebSocket 中継)。DB・認証・REST API は使いません。
 - **オンライン協力**(別々の端末で 2 人)は本物の通信です。CPU とのマッチング・ランキング・フレンドは **模擬** で、データは **ダミー** です(画面上にも明示)。
-- 公開先: `https://dopa-mochi.tarutyyy.boo`(自宅サーバー + Cloudflare Tunnel。手順は [docs/DEPLOY.md](docs/DEPLOY.md))。検索エンジンには載せません(`robots.txt`、`meta robots`、`X-Robots-Tag`)。
+- 公開先: `https://dopa-mochi-mock.tarutyyy.boo`(自宅サーバー + Cloudflare Tunnel。手順は [docs/DEPLOY.md](docs/DEPLOY.md))。検索エンジンには載せません(`robots.txt`、`meta robots`、`X-Robots-Tag`)。
 
 ## 起動方法(開発機)
 
@@ -35,7 +35,7 @@ nix develop --command scripts/run-local-prod.sh 8000
 | `DJANGO_DEBUG` | `0`(`nix develop` 内では `1`) | `1` で開発モード |
 | `DJANGO_SECRET_KEY` | なし | `DEBUG=0` では必須。リポジトリには置かない |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1,[::1]` | カンマ区切り |
-| `DJANGO_CSRF_TRUSTED_ORIGINS` | なし | 例: `https://dopa-mochi.tarutyyy.boo` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | なし | 例: `https://dopa-mochi-mock.tarutyyy.boo` |
 | `DJANGO_SECURE_SSL_REDIRECT` / `DJANGO_SECURE_HSTS_SECONDS` | `0` | 通常は Cloudflare 側で行うので不要 |
 
 ## あそびかた(v2: リズムゲーム)

@@ -133,3 +133,16 @@
 - ブラウザ(かえす、長押しドラッグ)× ボット(つく)、共有リンク `?room=` で自動参加: 両端末でスコア 32,493・餅 9 個が一致、一筆つなぎ 11 回
 - コンソールエラーなし
 - 未確認: 実機 2 台、Cloudflare Tunnel 経由
+
+## フェーズ C の実績(2026-12-17)
+
+| # | 操作 | 結果 |
+|---|---|---|
+| C1 | GitHub へ push | 済み(リポジトリは public に変更。push 前に全履歴の秘匿値・個人情報を確認、作者は noreply) |
+| C2 | m720q へ SSH | 済み(`serveradmin@m720q`。読み取りの確認のみ。sudo はユーザーが実行) |
+| C3 | 初回構築 | 済み(ユーザーが `sudo bash ~/setup-m720q.sh` を実行。daphne が 127.0.0.1:8000 で稼働、自動起動) |
+| C4 | cloudflared / Tunnel | 済み(ダッシュボード管理の Tunnel を新規作成。ホスト名は `dopa-mochi-mock.tarutyyy.boo` に変更し、環境ファイルも合わせた) |
+| C5 | Cloudflare Access | 未適用(ユーザーの判断待ち) |
+| C6 | 実機での確認 | 公開 URL で HTML・静的ファイル・robots.txt・healthz が 200、`X-Robots-Tag: noindex`、http→https の転送、WebSocket の 101 と、部屋作成→参加→開始→判定の中継→切断通知の往復を確認 |
+
+未確認: 公開 URL をブラウザで開いて遊ぶこと(作業 PC の DNS キャッシュに「存在しない」が残っていたため、IP を直接指定して確認した)。

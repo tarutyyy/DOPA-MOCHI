@@ -5,7 +5,7 @@ set -euo pipefail
 BASE=/srv/dopa-mochi
 APP="$BASE/app"
 VENV="$BASE/venv"
-HOST="${HOST:-dopa-mochi.tarutyyy.boo}"
+HOST="${HOST:-dopa-mochi-mock.tarutyyy.boo}"
 
 git -C "$APP" fetch --quiet origin
 echo "入る変更:"

@@ -16,7 +16,7 @@
 |---|---|---|
 | A2 | m720q への **SSH 接続情報**(`~/.ssh/config` のホスト名、または Tailscale のホスト名、ユーザー名) | 推測で接続しない。教えてもらうまで接続しない |
 | A3 | m720q で `sudo` が使えるユーザーですか。Ubuntu のバージョン(`python3 --version`)は | `docs/DEPLOY.md` は Ubuntu 24.04 / Python 3.12 を想定。3.10 以上なら動く |
-| A4 | **cloudflared / Tunnel** は既に m720q で動いていますか。動いている場合、ダッシュボード管理(トークン方式)とローカル管理(`config.yml`)のどちらですか | 既存があれば、その Tunnel に `dopa-mochi.tarutyyy.boo → http://127.0.0.1:8000` のルートを足すのが最小変更 |
+| A4 | **cloudflared / Tunnel** は既に m720q で動いていますか。動いている場合、ダッシュボード管理(トークン方式)とローカル管理(`config.yml`)のどちらですか | 既存があれば、その Tunnel に `dopa-mochi-mock.tarutyyy.boo → http://127.0.0.1:8000` のルートを足すのが最小変更 |
 | A5 | `tarutyyy.boo` の DNS は Cloudflare で管理していますか | Tunnel の Public Hostname を作るのに必要 |
 | A6 | **Cloudflare Access** を適用しますか。する場合、許可するメールドメイン(例: 学内ドメイン)か個別のメールアドレスは | 未適用で進める(ダミーデータのみ・noindex のため)。手順は `docs/DEPLOY.md` §3 |
 | A7 | m720q 上の配置(`/srv/dopa-mochi`、実行ユーザー `dopamochi`)と、daphne のポート `8000` で問題ありませんか。既に 8000 を使っているサービスはありますか | 衝突する場合は `deploy/dopa-mochi.service` と Tunnel の向き先を変える |
@@ -66,6 +66,6 @@
 
 - **実機のスマートフォン**(iOS Safari / Android Chrome)での長押しドラッグ。ブラウザの 375px 幅エミュレーションと、合成した pointer イベントで確認した。
 - **音**: エラーが出ないことと、スケジュールが動くことのみ確認。聞こえ方・音量バランス・**音と判定のずれ**(出力遅延)は確認できていない。ずれる場合は設定の「判定の補正」で調整できる。
-- **m720q 上での動作**(フェーズ C 未実施)。Cloudflare Tunnel 経由の WebSocket も未確認。
+- m720q へのデプロイと Tunnel は完了(公開 URL `https://dopa-mochi-mock.tarutyyy.boo`)。ブラウザで公開 URL を開いての操作は未確認(作業 PC の DNS キャッシュのため)。
 - **オンライン協力を 2 台の実機で** 遊ぶこと。ブラウザ 1 つ + Node の相方ボット(`scripts/online-bot.mjs`)と、ボット同士で確認した(両方の役割で、両端末のスコアと餅の数が一致)。
 - 検証のために自動操作で何回か遊んだので、このブラウザの保存データ(プレイ回数・履歴・図鑑・レベル)に自動操作の記録が混ざっています。設定の「データをリセット」で消せます。

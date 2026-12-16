@@ -20,7 +20,7 @@ VENV="$BASE/venv"
 ENV_DIR=/etc/dopa-mochi
 ENV_FILE="$ENV_DIR/dopa-mochi.env"
 REPO="${REPO:-https://github.com/tarutyyy/DOPA-MOCHI.git}"
-HOST="${HOST:-dopa-mochi.tarutyyy.boo}"
+HOST="${HOST:-dopa-mochi-mock.tarutyyy.boo}"
 as_op() { sudo -u "$OPERATOR" -H "$@"; }
 throwaway_key() { python3 -c 'import secrets; print(secrets.token_urlsafe(50))'; }
 

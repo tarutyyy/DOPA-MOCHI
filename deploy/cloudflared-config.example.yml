@@ -1,12 +1,12 @@
 # /etc/cloudflared/config.yml の例(「ローカル管理の Tunnel」を使う場合)。
 # ダッシュボード管理(トークン方式)の Tunnel を使う場合はこのファイルは不要で、
-# Public Hostname を dopa-mochi.tarutyyy.boo -> http://127.0.0.1:8000 に設定する。
+# Public Hostname を dopa-mochi-mock.tarutyyy.boo -> http://127.0.0.1:8000 に設定する。
 # tunnel の UUID と認証情報ファイルはサーバー上でだけ扱い、コミットしない。
 tunnel: <TUNNEL_UUID>
 credentials-file: /etc/cloudflared/<TUNNEL_UUID>.json
 
 ingress:
-  - hostname: dopa-mochi.tarutyyy.boo
+  - hostname: dopa-mochi-mock.tarutyyy.boo
     service: http://127.0.0.1:8000
   # 既存の Tunnel にルートを足す場合は、既存の ingress ルールの前にこの 2 行を追加する
   - service: http_status:404
