@@ -169,7 +169,8 @@ export function playScreen(root, app) {
       if (strong) fx.burst(top.x, top.y + 10, { kind: 'spark', count: 10, speed: 6, shape: 'star', size: 6, gravity: 0.05, life: 500 });
       if (a.role === 'pound') fx.shake(stage, strong ? 7 : a.grade === 'GREAT' ? 4 : 2);
       if (a.gained) {
-        floatText(view.querySelector('.hud-item.score'), `+${a.gained}`, { x: 60, y: 46, className: 'gain', reduced, duration: 600, rise: 20 });
+        const box = scoreText.parentElement;
+        floatText(box, `+${a.gained}`, { x: box.clientWidth - 30, y: 18, className: 'gain', reduced, duration: 600, rise: 14 });
       }
     } else {
       fx.shake(stage, 3);
