@@ -3,13 +3,22 @@
 export const ROLES = Object.freeze({ POUND: 'pound', FLIP: 'flip' });
 export const ROLE_LABEL = Object.freeze({ pound: 'つく', flip: 'かえす' });
 
-export const GAME = Object.freeze({
-  durationMs: 60_000,
-  leadInMs: 900, // GO! から最初の「つく」の目標時刻まで
-  actionsPerMochi: 10, // つく 5 回 + かえす 5 回で 1 個完成
-  // 次の目標時刻 = 直前の操作時刻 + interval。コンボが続くとテンポが上がる。
-  tempoRampCombo: 60, // このコンボ数でテンポ上昇が最大になる
-  tempoRampRate: 0.28, // 最大でこの割合だけ間隔が短くなる
+// リズム: 1 小節 = 4 拍 = 8 分音符 8 マス。「かえす小節」と「つく小節」が交互に来る(呼びかけと応答)。
+// かえす側が譜面のリズムで ○ をつなぎ、次の小節でつく側がそのタイミングをまねてつく。
+export const RHYTHM = Object.freeze({
+  beatsPerMeasure: 4,
+  slotsPerMeasure: 8,
+  countInMeasures: 1, // 最初の 1 小節はカウントイン(3, 2, 1, ぺったん)
+  targetDurationMs: 60_000, // この長さに収まるだけ小節を並べる
+  restEveryPairs: 4, // かえす+つく を 4 組やるごとに、全員休みの小節を 1 つ入れる
+  notesPerMochi: 8, // 判定 8 回で餅が 1 個完成
+  goldenRate: 0.09, // 金の音符の出現率
+  feverCombo: 16, // このコンボで FEVER
+  feverMultiplier: 1.5,
+  goldenBonus: 500,
+  chainBonusPerNote: 60, // ○ を 1 回の長押しで全部つないだときのボーナス(1 個あたり)
+  hitRadius: 0.36, // ○ の当たり判定(餅の半径に対する比)
+  tailMs: 600, // 最後の小節のあと、終了までの余韻
 });
 
 // 判定窓(ms, 目標時刻との差の絶対値)。難易度ごとに windowScale を掛ける。
@@ -21,10 +30,23 @@ export const JUDGE = Object.freeze({
 export const GRADES = Object.freeze(['PERFECT', 'GREAT', 'GOOD', 'MISS']);
 export const GRADE_LABEL = Object.freeze({ PERFECT: 'PERFECT!', GREAT: 'GREAT', GOOD: 'GOOD', MISS: 'MISS' });
 
+// patterns: 1 小節の中で音符を置く 8 分音符のマス(0〜7)。空いているマスは休符。○ の数 = 音符の数(1〜4)
 export const DIFFICULTY = Object.freeze({
-  easy: { label: 'かんたん', intervalMs: 820, minIntervalMs: 600, windowScale: 1.3, cpu: { sdMs: 22, missRate: 0.004, goodRate: 0.03 } },
-  normal: { label: 'ふつう', intervalMs: 700, minIntervalMs: 500, windowScale: 1.0, cpu: { sdMs: 30, missRate: 0.008, goodRate: 0.05 } },
-  hard: { label: 'むずかしい', intervalMs: 600, minIntervalMs: 420, windowScale: 0.8, cpu: { sdMs: 26, missRate: 0.01, goodRate: 0.06 } },
+  easy: {
+    label: 'かんたん', bpm: 96, windowScale: 1.3,
+    patterns: [[0], [0, 4], [0, 4], [0, 2, 4], [0, 4, 6], [2, 6], [0, 2, 4, 6], [4]],
+    cpu: { sdMs: 20, missRate: 0.004, goodRate: 0.03 },
+  },
+  normal: {
+    label: 'ふつう', bpm: 116, windowScale: 1.0,
+    patterns: [[0, 4], [0, 2, 4], [0, 3, 6], [0, 2, 4, 6], [0, 2, 3, 6], [2, 4, 6], [0, 3, 4], [0, 6], [0, 1, 4], [1, 4, 6]],
+    cpu: { sdMs: 26, missRate: 0.008, goodRate: 0.05 },
+  },
+  hard: {
+    label: 'むずかしい', bpm: 136, windowScale: 0.85,
+    patterns: [[0, 2, 3, 6], [0, 3, 5, 6], [1, 2, 5, 6], [0, 1, 4, 5], [0, 3, 4, 7], [2, 3, 6, 7], [0, 2, 5], [1, 3, 6], [0, 1, 2, 4]],
+    cpu: { sdMs: 24, missRate: 0.01, goodRate: 0.06 },
+  },
 });
 
 export const SCORE = Object.freeze({
@@ -64,18 +86,19 @@ export const MOCHI_TYPES = Object.freeze([
 // コンボの節目。演出と効果音を変える。
 export const COMBO_TIERS = Object.freeze([
   { min: 0, name: '', className: 'tier-0' },
-  { min: 10, name: 'いい調子!', className: 'tier-1' },
-  { min: 25, name: 'ぺったん絶好調!', className: 'tier-2' },
-  { min: 50, name: '餅つき名人!', className: 'tier-3' },
-  { min: 80, name: '伝説の二人!', className: 'tier-4' },
+  { min: 8, name: 'のってきた!', className: 'tier-1' },
+  { min: 16, name: 'FEVER!!', className: 'tier-2' },
+  { min: 32, name: '脳がとろける!!', className: 'tier-3' },
+  { min: 56, name: '餅と一体化!!!', className: 'tier-4' },
 ]);
 
-export const MATCHING = Object.freeze({ searchMinMs: 1400, searchMaxMs: 2600, revealMs: 1600 });
-export const COUNTDOWN = Object.freeze({ stepMs: 650, steps: ['3', '2', '1'], goText: 'ぺったん!' });
+// 待ち時間は短く(退屈させない)。マッチングはスキップもできる
+export const MATCHING = Object.freeze({ searchMinMs: 500, searchMaxMs: 1000, revealMs: 900 });
+export const COUNTDOWN = Object.freeze({ texts: ['3', '2', '1', 'ぺったん!'] });
 
 export const STORAGE = Object.freeze({
   prefix: 'dopamochi:',
-  schemaVersion: 1,
+  schemaVersion: 2,
   historyLimit: 30,
 });
 
@@ -88,12 +111,37 @@ export const DEFAULT_SETTINGS = Object.freeze({
   mode: 'solo', // 'solo'(CPU と協力) | 'local'(同じ端末で 2 人)
   rolePreference: 'auto', // 'auto' | 'pound' | 'flip'
   nickname: 'あなた',
+  intensity: 'max', // 刺激の強さ: 'max' | 'mid' | 'low'
+  inputOffsetMs: 0, // 判定の補正(音や入力の遅れを打ち消す。+ なら遅めに押しても合う)
 });
 
-// ローカル 2 人協力のキー割り当て(1 人プレイでは全キーが自分の役割)
+// レベル: どんなプレイでも XP が入り、バーが必ず少し進む
+export const LEVEL = Object.freeze({
+  xpBase: 300, // レベル 1→2 に必要な XP
+  xpStep: 150, // レベルごとの増分
+  xpPerScore: 1 / 80,
+  xpPerMochi: 12,
+  missionXp: 150,
+});
+
+// ミッション: 常に 3 つ。達成すると次がすぐ補充される
+export const MISSIONS = Object.freeze({
+  active: 3,
+  templates: [
+    { type: 'perfect', label: (n) => `1 回で PERFECT を ${n} 回`, targets: [15, 25, 40] },
+    { type: 'combo', label: (n) => `${n} コンボを出す`, targets: [12, 24, 40] },
+    { type: 'mochi', label: (n) => `1 回で餅を ${n} 個作る`, targets: [4, 6, 8] },
+    { type: 'golden', label: (n) => `金の音符を ${n} 個とる`, targets: [1, 2, 3] },
+    { type: 'chain', label: (n) => `○ を一筆で ${n} 回つなぐ`, targets: [3, 6, 10] },
+    { type: 'rarity', label: (n) => `${['', 'アンコモン', 'レア', 'エピック', 'レジェンド'][n]} 以上の餅を作る`, targets: [2, 3, 4] },
+    { type: 'fever', label: (n) => `FEVER に ${n} 回入る`, targets: [1, 2, 3] },
+  ],
+});
+
+// キー割り当て。かえすの本来の操作は「○ を長押しでつなぐ」(マウス/タッチ)。キーはその代わり(つなぎボーナスなし)
 export const KEYS = Object.freeze({
   solo: ['Space', 'Enter', 'KeyF', 'KeyJ'],
-  pound: ['KeyF', 'KeyD', 'KeyA'],
+  pound: ['KeyF', 'KeyD', 'KeyA', 'Space'],
   flip: ['KeyJ', 'KeyK', 'Semicolon', 'KeyL'],
   pause: ['Escape', 'KeyP'],
 });

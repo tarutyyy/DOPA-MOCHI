@@ -1,12 +1,19 @@
-// 1 プレイ(60 秒)の進行。描画や音には依存せず、イベントを発行するだけにする。
-// 時刻はすべて「ゲーム時計」(一時停止中は進まない)で扱う。
-import { DIFFICULTY, GAME, ROLES } from './config.js';
+// 1 プレイ(約 60 秒)の進行。描画や音には依存せず、イベントを発行するだけにする。
+// 時刻はすべて「ゲーム時計」(start() の瞬間が 0。一時停止中は進まない)で扱う。
+//
+// 呼びかけと応答:
+//   かえす小節 … かえす担当が、餅の上の ○ を順番に、縮む輪が重なるタイミングで長押しのままつなぐ
+//   つく小節   … つく担当が、直前のかえす小節と同じリズムでつく(目標時刻は、かえす側が実際に押した時刻 + 1 小節)
+import { DIFFICULTY, RHYTHM, ROLES } from './config.js';
+import { buildChart, measureAt } from './chart.js';
 import { CpuPartner } from './cpu.js';
 import { Emitter } from './events.js';
 import { rollMochi } from './rewards.js';
-import { assignControllers, TurnManager } from './rules.js';
+import { assignControllers } from './rules.js';
 import { MochiProgress, ScoreBoard } from './score.js';
-import { judge, lateLimit, scaledWindows } from './timing.js';
+import { judge, scaledWindows } from './timing.js';
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export class GameSession extends Emitter {
   /**
@@ -14,10 +21,11 @@ export class GameSession extends Emitter {
    * @param {'solo'|'local'} opts.mode
    * @param {'pound'|'flip'} opts.humanRole 1 人プレイ時の担当
    * @param {'easy'|'normal'|'hard'} opts.difficulty
-   * @param {(id:string)=>boolean} opts.isOwned 図鑑の獲得状況(未獲得を出やすくするため)
-   * @param {()=>number} [opts.clock] 実時間(ms)
+   * @param {(id:string)=>boolean} opts.isOwned 図鑑の獲得状況
+   * @param {number} [opts.inputOffsetMs] 判定補正
+   * @param {()=>number} [opts.clock] 実時間(ms, performance.now 基準)
    */
-  constructor({ mode, humanRole, difficulty, isOwned, clock = () => performance.now(), rand = Math.random }) {
+  constructor({ mode, humanRole, difficulty, isOwned, inputOffsetMs = 0, clock = () => performance.now(), rand = Math.random }) {
     super();
     this.mode = mode;
     this.humanRole = humanRole;
@@ -26,51 +34,71 @@ export class GameSession extends Emitter {
     this.controllers = assignControllers(mode, humanRole);
     this.cpu = new CpuPartner(this.diff.cpu, this.diff.windowScale, rand);
     this.isOwned = isOwned;
+    this.offset = inputOffsetMs;
     this.realClock = clock;
     this.rand = rand;
 
-    this.turns = new TurnManager();
+    this.chart = buildChart(this.diff, rand);
+    this.byId = new Map(this.chart.notes.map((n) => [n.id, n]));
+    /** 判定状態: id -> {grade, at, human} */
+    this.results = new Map();
+    /** CPU の操作予定: id -> 時刻(null は「操作しない」) */
+    this.cpuPlan = new Map();
     this.board = new ScoreBoard();
     this.progress = new MochiProgress();
-    this.mochis = []; // 完成した餅 [{type, rarity, quality, ...}]
+    this.mochis = [];
+    this.stats = { golden: 0, chains: 0, fevers: 0, oops: 0, bestRarity: -1 };
+    this.fever = false;
+
+    /** かえすの長押し状態(人間) */
+    this.drag = null; // { pos, phrase, last: order, chainOk, insideSince }
+    /** CPU のかえす手の位置(描画用) */
+    this.cpuHand = null;
+
     this.phase = 'idle'; // idle | running | paused | finished
+    this.startReal = 0;
     this.pausedTotal = 0;
     this.pausedAt = 0;
+    this.nextPending = 0; // 未判定の音符を探し始める位置(高速化)
   }
 
-  /** ゲーム時計(ms)。一時停止中は止まる */
+  // ---------- 時計 ----------
   now(real = this.realClock()) {
-    if (this.phase === 'paused') return this.pausedAt - this.pausedTotal;
-    return real - this.pausedTotal;
+    if (this.phase === 'idle') return 0;
+    const r = this.phase === 'paused' ? this.pausedAt : real;
+    return r - this.startReal - this.pausedTotal;
   }
 
-  get interval() {
-    const ramp = Math.min(this.board.combo, GAME.tempoRampCombo) / GAME.tempoRampCombo;
-    return Math.max(this.diff.minIntervalMs, this.diff.intervalMs * (1 - ramp * GAME.tempoRampRate));
+  /** 入力イベントの時刻をゲーム時計に変換(補正込み)。未来の時刻にはしない */
+  #inputTime(realTime) {
+    const t = Math.min(this.now(realTime ?? this.realClock()), this.now());
+    return t - this.offset;
   }
 
   get remainingMs() {
-    if (this.phase === 'idle') return GAME.durationMs;
-    return Math.max(0, this.endAt - this.now());
+    return Math.max(0, this.chart.endAt - this.now());
+  }
+
+  get notes() {
+    return this.chart.notes;
+  }
+
+  resultOf(id) {
+    return this.results.get(id) ?? null;
   }
 
   start() {
     if (this.phase !== 'idle') return;
-    const t = this.now();
+    this.startReal = this.realClock();
     this.phase = 'running';
-    this.startAt = t;
-    this.endAt = t + GAME.durationMs;
-    this.turns.reset();
-    this.targetAt = t + GAME.leadInMs;
-    this.turnStartedAt = t;
-    this.#planCpu();
-    this.emit('turn', this.#turnInfo());
+    this.emit('start', { chart: this.chart });
   }
 
   pause() {
     if (this.phase !== 'running') return;
     this.pausedAt = this.realClock();
     this.phase = 'paused';
+    this.drag = null;
     this.emit('pause');
   }
 
@@ -81,80 +109,218 @@ export class GameSession extends Emitter {
     this.emit('resume');
   }
 
-  /** 毎フレーム呼ぶ。タイムアウトと CPU の操作を処理する */
+  // ---------- 毎フレーム ----------
   update() {
     if (this.phase !== 'running') return;
     const t = this.now();
-    if (t >= this.endAt) {
+    if (t >= this.chart.endAt) {
       this.#finish();
       return;
     }
-    const role = this.turns.current;
-    if (this.controllers[role] === 'cpu' && this.cpuAt !== null && t >= this.cpuAt) {
-      this.#resolve(role, this.cpuAt, false);
-      return;
+    const late = this.windows.GOOD;
+    for (let i = this.nextPending; i < this.chart.notes.length; i += 1) {
+      const n = this.chart.notes[i];
+      if (n.chartT - 2 * this.chart.measureMs > t) break; // 先の音符は見ない
+      if (this.results.has(n.id)) {
+        if (i === this.nextPending) this.nextPending += 1;
+        continue;
+      }
+      const ctrl = this.controllers[n.role];
+      if (ctrl === 'cpu') {
+        if (!this.#targetFixed(n)) continue;
+        if (!this.cpuPlan.has(n.id)) this.cpuPlan.set(n.id, this.cpu.plan(n.t, this.board.combo));
+        const at = this.cpuPlan.get(n.id);
+        if (at !== null && t >= at) this.#judge(n, at, false);
+        else if (t > n.t + late) this.#judge(n, null, false);
+      } else {
+        // 長押しで ○ の中に先に入って待っている場合: 判定窓が開いた瞬間に GOOD
+        if (n.role === ROLES.FLIP && this.drag && this.#isNextInDrag(n) && dist(this.drag.pos, n.pos) <= RHYTHM.hitRadius && t >= n.t - this.windows.GOOD && t < n.t - this.windows.GREAT) {
+          this.#judge(n, n.t - this.windows.GOOD, true);
+          continue;
+        }
+        if (t > n.t + late && this.#targetFixed(n)) this.#judge(n, null, true, 'timeout');
+      }
     }
-    if (t > this.targetAt + lateLimit(this.windows)) {
-      // 誰も操作しなかった: その役割の MISS として扱い、リズムは目標時刻から続ける
-      this.#resolve(role, null, this.controllers[role] === 'human', 'timeout');
-    }
+    this.#updateCpuHand(t);
   }
 
+  /** つく音符は、対応するかえす音符の判定が済むまで目標時刻が決まらない */
+  #targetFixed(n) {
+    return n.role === ROLES.FLIP || this.results.has(n.twin);
+  }
+
+  // ---------- 入力 ----------
   /**
-   * 人間の入力。
-   * @param {'pound'|'flip'} role 押されたキーが表す役割
-   * @param {number} [realTime] 入力イベントの時刻(performance.now 基準)
+   * タップ(つく / かえすのキー代替)。
+   * @returns {{accepted:boolean, reason?:string}}
    */
-  input(role, realTime = this.realClock()) {
+  tap(role, realTime) {
     if (this.phase !== 'running') return { accepted: false, reason: 'not-running' };
     if (this.controllers[role] !== 'human') return { accepted: false, reason: 'not-yours' };
-    if (!this.turns.isTurnOf(role)) {
-      this.emit('wait', { role });
-      return { accepted: false, reason: 'not-your-turn' };
+    const t = this.#inputTime(realTime);
+    const n = this.#nearestPending(role, t);
+    if (n) {
+      this.#judge(n, t, true);
+      return { accepted: true };
     }
-    const t = Math.min(this.now(realTime), this.now());
-    this.#resolve(role, t, true);
-    return { accepted: true };
+    return this.#emptyPress(role, t);
   }
 
-  #turnInfo() {
-    const role = this.turns.current;
-    return {
-      role,
-      controller: this.controllers[role],
-      targetAt: this.targetAt,
-      startedAt: this.turnStartedAt,
-      interval: this.targetAt - this.turnStartedAt,
-    };
+  /** かえす: 押した(長押し開始) */
+  flipDown(pos, realTime) {
+    if (this.phase !== 'running' || this.controllers.flip !== 'human') return { accepted: false };
+    const t = this.#inputTime(realTime);
+    const n = this.#nearestPending(ROLES.FLIP, t);
+    if (n && dist(pos, n.pos) <= RHYTHM.hitRadius) {
+      this.drag = { pos, phrase: n.phrase, last: n.order, chainOk: n.order === 0 };
+      this.#judge(n, t, true);
+      return { accepted: true };
+    }
+    if (n) {
+      // 判定窓の中だが ○ から外れている: ○ の近くまで寄せれば拾えるよう、押した状態だけ作る
+      this.drag = { pos, phrase: n.phrase, last: n.order - 1, chainOk: false };
+      return { accepted: false, reason: 'off-circle' };
+    }
+    this.drag = { pos, phrase: -1, last: -1, chainOk: false };
+    return this.#emptyPress(ROLES.FLIP, t);
   }
 
-  #planCpu() {
-    const role = this.turns.current;
-    this.cpuAt = this.controllers[role] === 'cpu' ? this.cpu.plan(this.targetAt, this.board.combo) : null;
+  /** かえす: 長押ししたまま動かした */
+  flipMove(pos, realTime) {
+    if (!this.drag || this.phase !== 'running') return;
+    this.drag.pos = pos;
+    const t = this.#inputTime(realTime);
+    const n = this.#nearestPending(ROLES.FLIP, t);
+    if (n && dist(pos, n.pos) <= RHYTHM.hitRadius) {
+      const continuing = n.phrase === this.drag.phrase && n.order === this.drag.last + 1;
+      if (!continuing) this.drag.chainOk = n.order === 0;
+      this.drag.phrase = n.phrase;
+      this.drag.last = n.order;
+      this.#judge(n, t, true);
+    }
   }
 
-  #resolve(role, actedAt, human, reason = 'input') {
-    const delta = actedAt === null ? Infinity : actedAt - this.targetAt;
-    const { grade, early, late } = actedAt === null ? { grade: 'MISS', early: false, late: true } : judge(delta, this.windows);
-    const gained = this.board.addAction(grade, { human });
+  /** かえす: 指を離した */
+  flipUp() {
+    this.drag = null;
+  }
+
+  #isNextInDrag(n) {
+    return this.drag && n.phrase === this.drag.phrase && n.order === this.drag.last + 1;
+  }
+
+  #nearestPending(role, t) {
+    let best = null;
+    for (let i = this.nextPending; i < this.chart.notes.length; i += 1) {
+      const n = this.chart.notes[i];
+      if (n.chartT - this.chart.measureMs * 2 > t) break;
+      if (n.role !== role || this.results.has(n.id) || !this.#targetFixed(n)) continue;
+      const d = Math.abs(t - n.t);
+      if (d <= this.windows.GOOD && (!best || d < Math.abs(t - best.t))) best = n;
+    }
+    return best;
+  }
+
+  /** 音符のないところで押した。自分の小節なら休符でのおてつき(コンボが切れる) */
+  #emptyPress(role, t) {
+    const m = measureAt(this.chart, t);
+    if (m && m.kind === role) {
+      this.board.combo = 0;
+      this.#setFever(false);
+      this.stats.oops += 1;
+      this.emit('oops', { role, at: t, combo: 0 });
+      return { accepted: false, reason: 'rest' };
+    }
+    this.emit('wait', { role, at: t });
+    return { accepted: false, reason: 'not-your-measure' };
+  }
+
+  // ---------- 判定 ----------
+  #judge(n, actedAt, human, reason = 'input') {
+    const delta = actedAt === null ? Infinity : actedAt - n.t;
+    const j = actedAt === null ? { grade: 'MISS', early: false, late: true } : judge(delta, this.windows);
+    const { grade } = j;
+    this.results.set(n.id, { grade, at: actedAt, human });
+
+    // つく音符の目標を、かえす側の実際のタイミングに合わせる(倣う)
+    if (n.role === ROLES.FLIP) {
+      const twin = this.byId.get(n.twin);
+      if (twin && actedAt !== null && grade !== 'MISS') twin.t = actedAt + this.chart.measureMs;
+    }
+
+    let gained = this.board.addAction(grade, { human });
+    if (gained && this.fever) {
+      const extra = Math.round(gained * (RHYTHM.feverMultiplier - 1));
+      this.board.score += extra;
+      gained += extra;
+    }
+    let goldenHit = false;
+    if (n.golden && (grade === 'PERFECT' || grade === 'GREAT')) {
+      this.board.score += RHYTHM.goldenBonus;
+      gained += RHYTHM.goldenBonus;
+      goldenHit = true;
+      if (human) this.stats.golden += 1;
+    }
     this.progress.add(grade);
+    this.#setFever(grade !== 'MISS' && this.board.combo >= RHYTHM.feverCombo);
 
-    this.emit('action', {
-      role, grade, human, early, late, delta, gained, reason,
-      combo: this.board.combo, score: this.board.score,
-      progress: this.progress.actions / GAME.actionsPerMochi,
-      at: actedAt ?? this.targetAt,
+    // 一筆つなぎ: 長押しのまま、フレーズの最初から最後まで MISS なしでつないだ
+    let chain = 0;
+    if (human && n.role === ROLES.FLIP && this.drag) {
+      if (grade === 'MISS') this.drag.chainOk = false;
+      if (this.drag.chainOk && n.order === n.count - 1 && n.count >= 2) {
+        chain = RHYTHM.chainBonusPerNote * n.count;
+        this.board.score += chain;
+        gained += chain;
+        this.stats.chains += 1;
+      }
+    }
+
+    this.emit('note', {
+      note: n, grade, human, early: j.early, late: j.late, delta, gained, reason, goldenHit, chain,
+      combo: this.board.combo, score: this.board.score, fever: this.fever,
+      progress: this.progress.actions / RHYTHM.notesPerMochi,
+      at: actedAt ?? n.t,
     });
 
-    if (this.progress.actions >= GAME.actionsPerMochi) this.#completeMochi();
+    if (this.progress.actions >= RHYTHM.notesPerMochi) this.#completeMochi();
+  }
 
-    // 次のターン: 成功なら実際の操作時刻を基準にする(相手に合わせる)。MISS なら元のリズムを保つ
-    const base = grade === 'MISS' ? Math.max(this.targetAt, Math.min(actedAt ?? this.targetAt, this.now())) : actedAt;
-    this.turns.advance();
-    this.turnStartedAt = base;
-    this.targetAt = base + this.interval;
-    this.#planCpu();
-    this.emit('turn', this.#turnInfo());
+  #setFever(on) {
+    if (on === this.fever) return;
+    this.fever = on;
+    if (on) this.stats.fevers += 1;
+    this.emit('fever', { on, combo: this.board.combo });
+  }
+
+  #updateCpuHand(t) {
+    if (this.controllers.flip !== 'cpu') return;
+    // 今のかえす小節の音符の間を、予定時刻に合わせて手が移動する
+    const m = measureAt(this.chart, t);
+    if (!m || m.kind !== 'flip') {
+      this.cpuHand = null;
+      return;
+    }
+    const ns = this.chart.notes.filter((n) => n.role === ROLES.FLIP && n.phrase === m.phrase);
+    const times = ns.map((n) => this.cpuPlan.get(n.id) ?? n.t);
+    let pos = ns[0].pos;
+    let down = false;
+    for (let i = 0; i < ns.length; i += 1) {
+      if (t < times[i]) {
+        if (i === 0) {
+          pos = ns[0].pos;
+        } else {
+          const k = (t - times[i - 1]) / Math.max(1, times[i] - times[i - 1]);
+          const e = k * k * (3 - 2 * k);
+          pos = { x: ns[i - 1].pos.x + (ns[i].pos.x - ns[i - 1].pos.x) * e, y: ns[i - 1].pos.y + (ns[i].pos.y - ns[i - 1].pos.y) * e };
+          down = true;
+        }
+        break;
+      }
+      pos = ns[i].pos;
+      down = t - times[i] < 120 || i < ns.length - 1;
+    }
+    this.cpuHand = { pos, down };
   }
 
   #completeMochi() {
@@ -173,6 +339,7 @@ export class GameSession extends Emitter {
 
   #finish() {
     this.phase = 'finished';
+    this.drag = null;
     const b = this.board;
     this.emit('finish', {
       score: b.score,
@@ -181,6 +348,7 @@ export class GameSession extends Emitter {
       accuracy: b.accuracy,
       counts: { ...b.counts },
       mochis: this.mochis,
+      stats: { ...this.stats },
     });
   }
 
