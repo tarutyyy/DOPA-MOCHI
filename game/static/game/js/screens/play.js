@@ -1,21 +1,30 @@
 // ゲーム画面(COUNTDOWN と PLAYING)。セッションのイベントを、描画・演出・音に振り分ける。
+// 1 人プレイ: 自分の役割の一人称視点を 1 つ。2 人プレイ: つく視点とかえす視点を並べる(分割画面)。
 import { mochiIcon } from '../art.js';
+import { measureAt } from '../chart.js';
 import {
-  COMBO_TIERS, COUNTDOWN, GAME, GRADE_LABEL, KEYS, RARITIES, RARITY_LABEL, ROLE_LABEL,
+  COMBO_TIERS, COUNTDOWN, GRADE_LABEL, KEYS, RARITIES, RARITY_LABEL, RARITY_RULE, RHYTHM, ROLE_LABEL,
 } from '../config.js';
-import { bump, floatText, FxLayer } from '../fx.js';
 import { formatNumber, h } from '../dom.js';
-import { Scene } from '../scene.js';
+import { bump, floatText, FxLayer } from '../fx.js';
+import { BackingTrack } from '../music.js';
+import { Stage } from '../scene.js';
 import { GameSession } from '../session.js';
 import { STATES } from '../state.js';
 
 const tierFor = (combo) => [...COMBO_TIERS].reverse().find((t) => combo >= t.min);
+const STICKERS = {
+  pound: ['ぺったん!!', 'ドン!!', 'もっちぃ!', 'ズドン!', 'ぺたーん!'],
+  flip: ['ぺちっ', 'くるっ', 'もにゅ', 'ぺろん'],
+};
 
 export function playScreen(root, app) {
   const ctrl = new AbortController();
   const { signal } = ctrl;
   const st = app.store.settings;
   const reduced = app.reducedMotion;
+  const intensity = reduced ? 'low' : st.intensity;
+  const wild = intensity === 'max';
   const match = app.state.context.match;
   const solo = match.mode === 'solo';
   const humanRole = match.humanRole;
@@ -30,34 +39,46 @@ export function playScreen(root, app) {
     humanRole,
     difficulty: st.difficulty,
     isOwned: (id) => app.store.isOwned(id),
+    inputOffsetMs: st.inputOffsetMs ?? 0,
   });
+  const chart = session.chart;
+  const music = new BackingTrack(app.sfx, chart);
 
   // ---------- DOM ----------
   const timeText = h('strong.hud-time', '60');
   const timeBar = h('div.time-bar-fill');
   const scoreText = h('strong.hud-score', '0');
   const comboText = h('strong.hud-combo', '0');
-  const comboBox = h('div.hud-item.combo', { 'aria-label': 'コンボ' }, h('span.hud-label', 'コンボ'), comboText);
+  const feverFill = h('div.fever-fill');
+  const comboBox = h('div.hud-item.combo', h('span.hud-label', 'コンボ'), comboText, h('div.fever-bar', { title: 'FEVER ゲージ' }, feverFill));
   const pauseBtn = h('button.btn.icon-btn.pause-btn', { type: 'button', 'aria-label': '一時停止', onclick: () => togglePause() }, 'Ⅱ');
 
-  const scene = new Scene({
-    pounder: { ...match.players.pound, label: labelFor('pound') },
-    flipper: { ...match.players.flip, label: labelFor('flip') },
-    reducedMotion: reduced,
-  });
-  const stage = h('div.stage', scene.el);
-  const stageWrap = h('div.stage-wrap', stage);
-  const fx = new FxLayer(stageWrap, { reduced, shake: st.shake });
+  const views = solo ? [humanRole] : ['pound', 'flip'];
+  const players = {
+    pound: { ...match.players.pound },
+    flip: { ...match.players.flip },
+  };
+  const stages = {};
+  const wraps = {};
+  const fxs = {};
+  for (const role of views) {
+    const canvas = h('canvas.stage-canvas', { 'aria-label': role === 'pound' ? 'つく側の視点' : 'かえす側の視点', role: 'img' });
+    wraps[role] = h('div.stage-wrap', { class: `view-${role}` }, canvas,
+      !solo ? h('span.view-label', { class: role }, `${players[role].label}: ${ROLE_LABEL[role]}`) : null);
+  }
+  const stageRow = h('div.stage-row', { class: solo ? 'single' : 'split' }, views.map((r) => wraps[r]));
 
-  const turnText = h('p.turn-text', { 'aria-live': 'off' }, '');
+  const turnText = h('p.turn-text', '');
   const progressFill = h('div.progress-fill');
   const doneCount = h('strong', '0');
   const doneStrip = h('div.done-strip', { 'aria-label': 'このプレイで作った餅' });
   const overlay = h('div.overlay', { hidden: true });
+  const countdownEl = h('div.countdown', { 'aria-live': 'assertive' });
 
-  const actionButtons = solo
-    ? [actionButton(humanRole, true)]
-    : [actionButton('pound', false), actionButton('flip', false)];
+  const poundButton = views.includes('pound') && (!solo || humanRole === 'pound')
+    ? h('button.btn.action-btn.pound', { type: 'button', 'data-silent': true, 'aria-label': 'つく(Space / F)' },
+      h('span.action-label', 'つく'), h('small', solo ? 'Space / タップ' : 'F / Space'))
+    : null;
 
   const under = h('section.under',
     turnText,
@@ -67,49 +88,80 @@ export function playScreen(root, app) {
       h('span.done-count', '完成 ', doneCount, ' 個')),
     doneStrip);
 
-  const view = h('main.screen.play', { class: solo ? 'solo' : 'local' },
+  const view = h('main.screen.play', { class: `${solo ? 'solo' : 'local'} intensity-${intensity}` },
     h('header.hud',
       h('div.hud-item.time', h('span.hud-label', 'のこり'), timeText, h('div.time-bar', timeBar)),
       h('div.hud-item.score', h('span.hud-label', 'スコア'), scoreText),
       comboBox,
       pauseBtn),
-    stageWrap,
+    stageRow,
     under,
-    h('div.actions', actionButtons),
+    poundButton && solo
+      ? h('div.actions', poundButton)
+      : h('div.actions', poundButton, h('p.flip-hint', '○ が光ったら長押しで押さえて、そのまま次の ○ へなぞる(キーなら J)')),
     overlay);
   root.append(view);
+  (wraps.flip ?? wraps.pound).append(countdownEl);
 
-  function labelFor(role) {
-    if (!solo) return match.players[role].label;
-    return role === humanRole ? match.players[role].label : `${match.players[role].label}(CPU)`;
+  for (const role of views) {
+    stages[role] = new Stage(wraps[role].querySelector('canvas'), {
+      view: role, players, intensity, reduced, mine: !solo || role === humanRole,
+    });
+    fxs[role] = new FxLayer(wraps[role], { reduced, shake: st.shake && intensity !== 'low' });
   }
-
-  function actionButton(role, big) {
-    const keys = solo ? 'Space' : role === 'pound' ? 'F' : 'J';
-    const btn = h(`button.btn.action-btn.${role}`, {
-      type: 'button',
-      'data-silent': true,
-      'aria-label': `${ROLE_LABEL[role]}(${keys})`,
-      dataset: { role },
-    }, h('span.action-label', ROLE_LABEL[role]), h('small', keys));
-    if (big) btn.classList.add('big');
-    btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); // ダブルタップ拡大・フォーカス移動を防ぐ
-      press(role, e.timeStamp);
-    }, { signal });
-    // キーボードの Enter/Space による click は keydown 側で処理するので無視する
-    btn.addEventListener('click', (e) => e.preventDefault(), { signal });
-    return btn;
-  }
+  const allStages = Object.values(stages);
+  const mainRole = solo ? humanRole : 'flip';
 
   // ---------- 入力 ----------
-  function press(role, timeStamp) {
-    if (app.state.current !== STATES.PLAYING) return;
-    const btn = actionButtons.find((b) => b.dataset.role === role);
-    btn?.classList.remove('pressed');
-    void btn?.offsetWidth; // アニメーションを毎回やり直す
-    btn?.classList.add('pressed');
-    session.input(role, Math.min(timeStamp || performance.now(), performance.now()));
+  const isPlaying = () => app.state.current === STATES.PLAYING && session.phase === 'running';
+
+  function pressPound(timeStamp) {
+    if (!isPlaying()) return;
+    if (poundButton) {
+      poundButton.classList.remove('pressed');
+      void poundButton.offsetWidth;
+      poundButton.classList.add('pressed');
+    }
+    session.tap('pound', timeStamp);
+  }
+
+  if (poundButton) {
+    poundButton.addEventListener('pointerdown', (e) => { e.preventDefault(); pressPound(e.timeStamp); }, { signal });
+    poundButton.addEventListener('click', (e) => e.preventDefault(), { signal });
+  }
+  if (wraps.pound && (!solo || humanRole === 'pound')) {
+    wraps.pound.addEventListener('pointerdown', (e) => { e.preventDefault(); pressPound(e.timeStamp); }, { signal });
+  }
+
+  // かえす: 長押しで ○ をつなぐ
+  if (stages.flip && (!solo || humanRole === 'flip')) {
+    const stage = stages.flip;
+    const { canvas } = stage;
+    let activePointer = null;
+    canvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!isPlaying() || activePointer !== null) return;
+      activePointer = e.pointerId;
+      canvas.setPointerCapture?.(e.pointerId);
+      const pos = stage.toMochi(e.clientX, e.clientY);
+      stage.setPointer(pos);
+      session.flipDown(pos, e.timeStamp);
+    }, { signal });
+    canvas.addEventListener('pointermove', (e) => {
+      stage.setPointer(stage.toMochi(e.clientX, e.clientY));
+      if (e.pointerId !== activePointer || !isPlaying()) return;
+      // 速いなぞりでも ○ を取りこぼさないよう、間の座標も渡す
+      const list = e.getCoalescedEvents?.() ?? [];
+      for (const ce of list.length ? list : [e]) session.flipMove(stage.toMochi(ce.clientX, ce.clientY), ce.timeStamp);
+    }, { signal });
+    const end = (e) => {
+      if (e.pointerId !== activePointer) return;
+      activePointer = null;
+      session.flipUp();
+    };
+    canvas.addEventListener('pointerup', end, { signal });
+    canvas.addEventListener('pointercancel', end, { signal });
+    canvas.addEventListener('pointerleave', () => { if (activePointer === null) stage.setPointer(null); }, { signal });
   }
 
   window.addEventListener('keydown', (e) => {
@@ -118,120 +170,170 @@ export function playScreen(root, app) {
       togglePause();
       return;
     }
-    if (e.repeat) return; // 押しっぱなしは連打とみなさない
+    if (e.repeat) return;
     let role = null;
-    if (solo && (KEYS.solo.includes(e.code) || KEYS.pound.includes(e.code) || KEYS.flip.includes(e.code))) role = humanRole;
-    else if (!solo && KEYS.pound.includes(e.code)) role = 'pound';
-    else if (!solo && KEYS.flip.includes(e.code)) role = 'flip';
+    if (solo) {
+      if (KEYS.solo.includes(e.code) || KEYS.pound.includes(e.code) || KEYS.flip.includes(e.code)) role = humanRole;
+    } else if (KEYS.pound.includes(e.code)) role = 'pound';
+    else if (KEYS.flip.includes(e.code)) role = 'flip';
     if (!role) return;
     e.preventDefault();
-    if (session.phase === 'paused') return;
-    press(role, e.timeStamp);
+    if (!isPlaying()) return;
+    if (role === 'pound') pressPound(e.timeStamp);
+    else session.tap('flip', e.timeStamp);
   }, { signal });
 
-  // 1 人プレイでは舞台のタップでも操作できる(大きな当たり判定)
-  if (solo) {
-    stage.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      press(humanRole, e.timeStamp);
-    }, { signal });
-  }
-
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && session.phase === 'running') togglePause(true);
+    if (document.hidden && session.phase === 'running') togglePause();
   }, { signal });
 
   // ---------- セッションのイベント ----------
   let lastTier = COMBO_TIERS[0];
-  let lastSecond = 60;
+  let lastSecond = -1;
 
-  session.on('action', (a) => {
-    scene.onAction(a);
-    const top = scene.toLocal(scene.mochiTop.x, scene.mochiTop.y, stageWrap);
+  const spotFor = (note) => {
+    const role = views.includes(note.role) ? note.role : mainRole;
+    const stage = stages[role];
+    if (note.role === 'flip' && note.pos) return { role, ...stage.toPx(note.pos) };
+    const p = stage.mochiTop;
+    return { role, x: p.x, y: p.y };
+  };
+
+  session.on('note', (a) => {
+    const now = session.now();
+    for (const sg of allStages) sg.onNote(a, now);
     if (a.grade !== 'MISS') {
-      if (a.role === 'pound') app.sfx.pound(a.grade); else app.sfx.flip(a.grade);
+      if (a.note.role === 'pound') app.sfx.pound(a.grade); else app.sfx.flip(a.grade);
     }
     app.sfx.grade(a.grade, a.combo);
 
-    // 判定文字
-    const sub = a.human && a.grade !== 'PERFECT' && a.grade !== 'MISS' ? (a.early ? 'はやい' : a.late ? 'おそい' : '') : '';
-    const missSub = a.grade === 'MISS' ? (a.reason === 'timeout' ? 'おそい!' : a.early ? 'はやすぎ!' : '') : '';
-    floatText(stageWrap, GRADE_LABEL[a.grade], {
-      x: top.x, y: top.y - 24, className: `judge judge-${a.grade.toLowerCase()} ${a.human ? '' : 'judge-cpu'}`, reduced,
-      duration: a.grade === 'PERFECT' ? 760 : 620,
+    const spot = spotFor(a.note);
+    const wrap = wraps[spot.role];
+    const fx = fxs[spot.role];
+    floatText(wrap, a.grade === 'PERFECT' ? 'PERFECT!!' : GRADE_LABEL[a.grade], {
+      x: spot.x, y: spot.y - 30, className: `judge judge-${a.grade.toLowerCase()} ${a.human ? '' : 'judge-cpu'}`, reduced, duration: 620,
     });
-    if (sub || missSub) floatText(stageWrap, sub || missSub, { x: top.x, y: top.y + 6, className: 'judge-sub', reduced, duration: 600 });
+    if (a.human && a.grade !== 'PERFECT' && a.grade !== 'MISS' && (a.early || a.late)) {
+      floatText(wrap, a.early ? 'はやい' : 'おそい', { x: spot.x, y: spot.y + 2, className: 'judge-sub', reduced, duration: 520 });
+    }
 
-    // パーティクルと振動
     if (a.grade !== 'MISS') {
       const strong = a.grade === 'PERFECT';
-      fx.burst(top.x, top.y + 20, { kind: 'rice', count: a.role === 'pound' ? (strong ? 18 : 10) : 6, speed: a.role === 'pound' ? 5 : 3 });
-      if (strong) fx.burst(top.x, top.y + 10, { kind: 'spark', count: 10, speed: 6, shape: 'star', size: 6, gravity: 0.05, life: 500 });
-      if (a.role === 'pound') fx.shake(stage, strong ? 7 : a.grade === 'GREAT' ? 4 : 2);
+      const pound = a.note.role === 'pound';
+      fx.burst(spot.x, spot.y + 10, { kind: a.fever ? 'rainbow' : pound ? 'pound' : 'flip', count: pound ? (strong ? 22 : 12) : 10, speed: pound ? 6 : 4, shape: strong ? 'star' : 'dot', size: 5 });
+      if (pound) fx.shake(wrap, strong ? 9 : a.grade === 'GREAT' ? 5 : 3);
+      if (wild && a.human && Math.random() < (a.fever ? 0.7 : 0.35)) {
+        const list = STICKERS[a.note.role];
+        const sticker = floatText(wrap, list[Math.floor(Math.random() * list.length)], {
+          x: spot.x + (Math.random() - 0.5) * wrap.clientWidth * 0.6, y: spot.y - 40 - Math.random() * 60, className: 'sticker', reduced, duration: 700, rise: 30,
+        });
+        sticker.style.setProperty('--rot', `${(Math.random() - 0.5) * 40}deg`);
+        sticker.style.setProperty('--hue', `${Math.floor(Math.random() * 360)}`);
+      }
       if (a.gained) {
         const box = scoreText.parentElement;
-        floatText(box, `+${a.gained}`, { x: box.clientWidth - 30, y: 18, className: 'gain', reduced, duration: 600, rise: 14 });
+        floatText(box, `+${formatNumber(a.gained)}`, { x: box.clientWidth - 34, y: 18, className: 'gain', reduced, duration: 600, rise: 14 });
       }
     } else {
-      fx.shake(stage, 3);
-      view.classList.remove('missed');
-      void view.offsetWidth;
-      view.classList.add('missed');
+      fx.shake(wrap, 3);
+      flashMiss();
+    }
+    if (a.goldenHit) {
+      app.sfx.golden();
+      fx.burst(spot.x, spot.y, { kind: 'spark', count: 30, speed: 7, shape: 'star', size: 7, gravity: 0.05, life: 800 });
+      floatText(wrap, `GOLD!! +${RHYTHM.goldenBonus}`, { x: spot.x, y: spot.y - 64, className: 'sticker gold', reduced, duration: 900, rise: 24 });
+    }
+    if (a.chain) {
+      app.sfx.chain(a.note.count);
+      floatText(wrap, `一筆!! +${a.chain}`, { x: spot.x, y: spot.y - 64, className: 'sticker chain', reduced, duration: 900, rise: 24 });
     }
 
     scoreText.textContent = formatNumber(a.score);
     if (a.gained) bump(scoreText, { scale: 1.12, reduced });
-    comboText.textContent = a.combo;
-    if (a.combo > 0) bump(comboText, { scale: 1.2 + Math.min(a.combo, 50) / 200, reduced });
-
-    const tier = tierFor(a.combo);
-    if (tier !== lastTier) {
-      view.classList.remove(lastTier.className);
-      view.classList.add(tier.className);
-      if (tier.min > lastTier.min) {
-        app.sfx.comboMilestone(COMBO_TIERS.indexOf(tier));
-        floatText(stageWrap, `${tier.min} COMBO! ${tier.name}`, { x: stageWrap.clientWidth / 2, y: 36, className: 'tier-banner', reduced, duration: 1200, rise: 10 });
-      } else if (lastTier.min >= 10) {
-        floatText(stageWrap, 'コンボがとぎれた…', { x: stageWrap.clientWidth / 2, y: 36, className: 'tier-banner broken', reduced, duration: 900, rise: 6 });
-      }
-      lastTier = tier;
-    }
-    scene.setProgress(Math.min(1, a.progress));
+    setCombo(a.combo);
     progressFill.style.width = `${Math.min(100, a.progress * 100)}%`;
   });
 
+  function flashMiss() {
+    view.classList.remove('missed');
+    void view.offsetWidth;
+    view.classList.add('missed');
+  }
+
+  function setCombo(combo) {
+    comboText.textContent = combo;
+    if (combo > 0) bump(comboText, { scale: 1.2 + Math.min(combo, 50) / 150, reduced });
+    feverFill.style.width = `${Math.min(100, (combo / RHYTHM.feverCombo) * 100)}%`;
+    const tier = tierFor(combo);
+    if (tier === lastTier) return;
+    view.classList.remove(lastTier.className);
+    view.classList.add(tier.className);
+    const w = wraps[mainRole];
+    if (tier.min > lastTier.min && tier.name) {
+      app.sfx.comboMilestone(COMBO_TIERS.indexOf(tier));
+      floatText(w, `${tier.min} COMBO ${tier.name}`, { x: w.clientWidth / 2, y: 74, className: 'tier-banner', reduced, duration: 1100, rise: 8 });
+    } else if (tier.min < lastTier.min && lastTier.min >= 8) {
+      floatText(w, 'コンボがとぎれた…', { x: w.clientWidth / 2, y: 74, className: 'tier-banner broken', reduced, duration: 800, rise: 6 });
+    }
+    lastTier = tier;
+  }
+
+  session.on('oops', ({ role }) => {
+    app.sfx.oops();
+    const r = views.includes(role) ? role : mainRole;
+    const p = stages[r].mochiTop;
+    floatText(wraps[r], 'おてつき! 休符だよ', { x: p.x, y: p.y - 30, className: 'judge judge-miss oops', reduced, duration: 650 });
+    setCombo(0);
+    flashMiss();
+  });
+
+  session.on('wait', ({ role }) => {
+    app.sfx.wait();
+    const r = views.includes(role) ? role : mainRole;
+    const p = stages[r].mochiTop;
+    floatText(wraps[r], 'まって! あいての番', { x: p.x, y: p.y + 20, className: 'wait-text', reduced, duration: 450, rise: 10 });
+  });
+
+  session.on('fever', ({ on }) => {
+    music.fever = on;
+    view.classList.toggle('fever', on);
+    if (on) {
+      app.sfx.feverOn();
+      const w = wraps[mainRole];
+      floatText(w, 'FEVER!!', { x: w.clientWidth / 2, y: w.clientHeight / 2, className: 'fever-text', reduced, duration: 1000, rise: 0 });
+    }
+  });
+
   session.on('mochi', (m) => {
-    scene.onMochi(m, session.now());
-    scene.setProgress(0);
+    const now = session.now();
+    for (const sg of allStages) sg.onMochi(m, now);
     progressFill.style.width = '0%';
     const rIdx = RARITIES.indexOf(m.rarity);
     app.sfx.complete(rIdx);
     const isNew = !app.store.isOwned(m.type.id) && !session.mochis.slice(0, -1).some((x) => x.type.id === m.type.id);
     if (isNew) app.sfx.newEntry();
+    const p = stages[mainRole].mochiTop;
+    fxs[mainRole].burst(p.x, p.y, { kind: rIdx >= 4 ? 'rainbow' : rIdx >= 2 ? 'spark' : 'rice', count: 16 + rIdx * 12, speed: 6 + rIdx, shape: rIdx >= 2 ? 'star' : 'dot', size: 5 + rIdx });
 
-    const top = scene.toLocal(scene.mochiTop.x, scene.mochiTop.y, stageWrap);
-    fx.burst(top.x, top.y, { kind: rIdx >= 4 ? 'rainbow' : rIdx >= 2 ? 'spark' : 'rice', count: 14 + rIdx * 10, speed: 5 + rIdx, shape: rIdx >= 2 ? 'star' : 'dot', size: 5 + rIdx });
-    if (rIdx >= 3) {
-      stageWrap.classList.remove('flash', 'flash-legend');
-      void stageWrap.offsetWidth;
-      stageWrap.classList.add(rIdx >= 4 ? 'flash-legend' : 'flash');
-    }
+    // あと少しで上の段階だった(ニアミス)
+    const nextR = RARITIES[rIdx + 1];
+    const gap = nextR ? Math.ceil(RARITY_RULE.thresholds[nextR] - m.craftScore) : 0;
+    const near = nextR && gap > 0 && gap <= 6 ? h('small.near', `あと ${gap} で${RARITY_LABEL[nextR]}!`) : null;
 
-    // 完成カード(判定文字と重ならないよう舞台の下に出す。pointer-events なし)
     const card = h('div.mochi-pop', { class: `rarity-${m.rarity.toLowerCase()}` },
       mochiIcon(m.type, { size: 44 }),
       h('div',
         h('span.rarity-chip', { class: `rarity-${m.rarity.toLowerCase()}` }, RARITY_LABEL[m.rarity], m.lucky ? ' ✦' : ''),
-        h('strong', m.type.name),
-        isNew ? h('span.new-badge', 'NEW!') : null,
-        h('small', `品質 ${m.quality} / +${formatNumber(m.bonus)}`)));
+        h('strong', m.type.name, isNew ? h('span.new-badge', 'NEW!') : null),
+        h('small', `品質 ${m.quality} / +${formatNumber(m.bonus)}`),
+        near));
     under.append(card);
-    const dur = 900 + rIdx * 250;
+    const dur = 1000 + rIdx * 250;
     if (card.animate && !reduced) {
       card.animate([
-        { transform: 'translate(-50%, 10px) scale(0.7)', opacity: 0 },
-        { transform: 'translate(-50%, 0) scale(1.05)', opacity: 1, offset: 0.15 },
-        { transform: 'translate(-50%, 0) scale(1)', opacity: 1, offset: 0.8 },
+        { transform: 'translate(-50%, 10px) scale(0.6) rotate(-6deg)', opacity: 0 },
+        { transform: 'translate(-50%, 0) scale(1.1) rotate(2deg)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(-50%, 0) scale(1) rotate(0)', opacity: 1, offset: 0.8 },
         { transform: 'translate(-50%, -8px) scale(0.98)', opacity: 0 },
       ], { duration: dur, easing: 'ease-out', fill: 'forwards' });
     }
@@ -243,30 +345,12 @@ export function playScreen(root, app) {
     scoreText.textContent = formatNumber(m.score);
   });
 
-  session.on('turn', (t) => {
-    if (t.controller === 'human') {
-      turnText.textContent = solo ? `あなたの番: ${ROLE_LABEL[t.role]}!` : `${match.players[t.role].label}: ${ROLE_LABEL[t.role]}!`;
-      turnText.className = `turn-text mine ${t.role}`;
-    } else {
-      turnText.textContent = `${match.players[t.role].label} が${ROLE_LABEL[t.role]}…`;
-      turnText.className = `turn-text theirs ${t.role}`;
-    }
-    for (const b of actionButtons) b.classList.toggle('ready', b.dataset.role === t.role && t.controller === 'human');
-  });
-
-  session.on('wait', ({ role }) => {
-    app.sfx.wait();
-    const btn = actionButtons.find((b) => b.dataset.role === role);
-    if (btn) floatText(btn, 'まって!', { x: btn.clientWidth / 2, y: 0, className: 'wait-text', reduced, duration: 450, rise: 14 });
-  });
-
   session.on('finish', (result) => {
     app.sfx.finish();
-    for (const b of actionButtons) b.classList.remove('ready');
     showOverlay(h('div.overlay-card.finish', h('p.big-text', 'そこまで!')));
-    const record = app.store.recordResult(result, { difficulty: st.difficulty, mode: match.mode });
+    const record = app.store.recordResult(result, { difficulty: st.difficulty, mode: match.mode, role: humanRole });
     app.api.submitScore(result).catch(() => {});
-    later(() => app.go(STATES.RESULT, { result, record }), 1300);
+    later(() => app.go(STATES.RESULT, { result, record }), 900);
   });
 
   // ---------- 一時停止 ----------
@@ -275,11 +359,10 @@ export function playScreen(root, app) {
     overlay.hidden = false;
   }
 
-  function togglePause(force) {
-    if (session.phase === 'running' || force === true) {
-      if (session.phase !== 'running') return;
+  function togglePause() {
+    if (session.phase === 'running') {
       session.pause();
-      const resume = h('button.btn.primary', { type: 'button', onclick: () => togglePause(), 'data-autofocus': true }, 'つづける');
+      const resume = h('button.btn.primary', { type: 'button', onclick: () => togglePause() }, 'つづける');
       showOverlay(h('div.overlay-card',
         h('p.big-text', '一時停止中'),
         resume,
@@ -292,74 +375,96 @@ export function playScreen(root, app) {
     }
   }
 
-  // ---------- カウントダウン ----------
-  const mountedAt = performance.now();
-  const countdownEnd = mountedAt + COUNTDOWN.stepMs * COUNTDOWN.steps.length;
-  const countdownEl = h('div.countdown', { 'aria-live': 'assertive' });
-  stageWrap.append(countdownEl);
-  let shownStep = -1;
-  turnText.textContent = solo ? `あなたは「${ROLE_LABEL[humanRole]}」! ${solo ? 'Space / タップ' : ''}` : 'F: つく / J: かえす';
-
-  function updateCountdown(now) {
-    const step = Math.floor((now - mountedAt) / COUNTDOWN.stepMs);
-    if (step === shownStep) return;
-    shownStep = step;
-    if (step < COUNTDOWN.steps.length) {
-      countdownEl.textContent = COUNTDOWN.steps[step];
-      app.sfx.countdown(false);
+  // ---------- 手番の表示 ----------
+  let lastMeasure = -1;
+  function updateTurn(now) {
+    const m = measureAt(chart, now);
+    if (!m || m.index === lastMeasure) return m;
+    lastMeasure = m.index;
+    let text = '';
+    let cls = 'turn-text';
+    if (m.kind === 'count') {
+      text = solo ? `あなたは「${ROLE_LABEL[humanRole]}」担当!` : '左: つく(F / Space) / 右: かえす(マウスで ○ をなぞる)';
+    } else if (m.kind === 'rest') {
+      text = '休み! 次にそなえて…';
+      cls += ' rest';
     } else {
-      countdownEl.textContent = COUNTDOWN.goText;
-      countdownEl.classList.add('go');
-      app.sfx.countdown(true);
-      later(() => countdownEl.remove(), 600);
-      app.go(STATES.PLAYING);
+      const ctrlBy = session.controllers[m.kind];
+      const name = players[m.kind].label;
+      if (ctrlBy === 'human') {
+        text = m.kind === 'flip' ? `${solo ? 'あなた' : name}: ○ を順に長押しでつなげ!` : `${solo ? 'あなた' : name}: さっきのリズムをまねてつけ!`;
+        cls += ` mine ${m.kind}`;
+      } else {
+        text = m.kind === 'flip' ? `${name} がかえす… リズムを覚えて!` : `${name} がまねしてつく…`;
+        cls += ` theirs ${m.kind}`;
+      }
     }
-    if (!reduced) countdownEl.animate?.([{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    turnText.textContent = text;
+    turnText.className = cls;
+    poundButton?.classList.toggle('ready', m.kind === 'pound');
+    return m;
   }
 
   // ---------- メインループ ----------
   let raf = 0;
   let prev = performance.now();
+  let countStep = -1;
   const frame = (realNow) => {
     raf = requestAnimationFrame(frame);
     const dt = realNow - prev;
     prev = realNow;
-    if (app.state.current === STATES.COUNTDOWN) {
-      updateCountdown(realNow);
-      scene.update({ now: realNow, role: 'pound', targetAt: countdownEnd + GAME.leadInMs, startedAt: mountedAt, controller: session.controllers.pound });
-    } else if (session.phase !== 'idle') {
-      session.update();
-      if (session.phase === 'paused') return;
-      const now = session.now();
-      scene.update({ now, role: session.turns.current, targetAt: session.targetAt, startedAt: session.turnStartedAt, controller: session.controllers[session.turns.current] });
-      const remain = session.remainingMs;
-      const sec = Math.ceil(remain / 1000);
-      if (sec !== lastSecond) {
-        lastSecond = sec;
-        timeText.textContent = sec;
-        if (sec <= 10 && sec > 0) {
-          app.sfx.tick();
-          timeText.parentElement.classList.add('hurry');
-          bump(timeText, { scale: 1.3, reduced });
-        }
+    session.update();
+    if (session.phase === 'paused') return;
+    const now = session.now();
+    music.update(now);
+
+    // カウントイン(最初の小節): 拍ごとに 3, 2, 1, ぺったん!
+    if (now < chart.playStart) {
+      const step = Math.floor(now / chart.beatMs);
+      if (step !== countStep && step < COUNTDOWN.texts.length) {
+        countStep = step;
+        countdownEl.textContent = COUNTDOWN.texts[step];
+        countdownEl.classList.toggle('go', step === COUNTDOWN.texts.length - 1);
+        if (!reduced) countdownEl.animate?.([{ transform: 'scale(1.8) rotate(-8deg)', opacity: 0 }, { transform: 'scale(1) rotate(0)', opacity: 1 }], { duration: 200, easing: 'ease-out' });
       }
-      timeBar.style.transform = `scaleX(${(remain / GAME.durationMs).toFixed(4)})`;
+    } else if (app.state.current === STATES.COUNTDOWN) {
+      countdownEl.remove();
+      app.go(STATES.PLAYING);
     }
-    fx.update(Math.min(dt, 50));
+
+    const m = updateTurn(now);
+    const drawState = {
+      now, chart, measure: m, resultOf: (id) => session.resultOf(id), fever: session.fever, combo: session.board.combo,
+      drag: session.drag, cpuHand: session.cpuHand, controllers: session.controllers,
+    };
+    for (const sg of allStages) sg.draw(drawState);
+
+    const remain = session.remainingMs;
+    const sec = Math.ceil(remain / 1000);
+    if (sec !== lastSecond) {
+      lastSecond = sec;
+      timeText.textContent = sec;
+      if (sec <= 10 && sec > 0) {
+        timeText.parentElement.classList.add('hurry');
+        bump(timeText, { scale: 1.3, reduced });
+      }
+    }
+    timeBar.style.transform = `scaleX(${(remain / chart.endAt).toFixed(4)})`;
+    for (const fx of Object.values(fxs)) fx.update(Math.min(dt, 50));
   };
+
+  session.start();
   raf = requestAnimationFrame(frame);
 
   return {
-    onState(next) {
-      if (next === STATES.PLAYING) session.start();
-    },
     destroy() {
       cancelAnimationFrame(raf);
       ctrl.abort();
       timers.forEach(clearTimeout);
       timers.clear();
       session.destroy();
-      fx.destroy();
+      for (const sg of allStages) sg.destroy();
+      for (const fx of Object.values(fxs)) fx.destroy();
     },
   };
 }
