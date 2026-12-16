@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Django
+/staticfiles/
+db.sqlite3
+*.log
+
+# Secrets / local env
+.env
+*.env
+!deploy/*.env.example
+
+# Nix / direnv
+.direnv/
+result
+result-*
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
