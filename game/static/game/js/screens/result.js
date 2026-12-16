@@ -1,7 +1,8 @@
 import { mochiIcon } from '../art.js';
-import { RARITIES, RARITY_LABEL } from '../config.js';
+import { LEVEL, RARITIES, RARITY_LABEL, RARITY_RULE } from '../config.js';
 import { countUp, formatNumber, formatPercent, h } from '../dom.js';
 import { FxLayer } from '../fx.js';
+import { missionLabel, xpToNext } from '../missions.js';
 import { mochiById } from '../rewards.js';
 import { STATES } from '../state.js';
 import { screen } from './common.js';
@@ -26,6 +27,19 @@ export function resultScreen(root, app) {
   const items = [...grouped.values()].sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
   const c = result.counts;
 
+  // ニアミス: いちばん惜しかった餅(次の段階まで最小の差)
+  let near = null;
+  for (const m of result.mochis) {
+    const next = RARITIES[RARITIES.indexOf(m.rarity) + 1];
+    if (!next) continue;
+    const gap = Math.ceil(RARITY_RULE.thresholds[next] - m.craftScore);
+    if (gap > 0 && (!near || gap < near.gap)) near = { gap, next, name: m.type.name };
+  }
+  const bestGap = record.isBest ? 0 : app.store.data.best.score - result.score;
+
+  const xpFill = h('div.xp-fill', { style: { width: `${(record.prevXp / xpToNext(record.prevLevel)) * 100}%` } });
+  const levelText = h('span.level-badge', `Lv.${record.prevLevel}`);
+
   const view = screen('result',
     h('h2', { tabindex: '-1' }, 'けっか'),
     record.isBest ? h('p.best-banner', '★ 自己ベスト更新! ★') : null,
@@ -37,6 +51,23 @@ export function resultScreen(root, app) {
       stat('完成した餅', `${result.completed} 個`),
       stat('最大コンボ', `${result.maxCombo}`),
       stat('精度', formatPercent(result.accuracy))),
+    h('section.level-row.result-level',
+      levelText,
+      h('div.xp-bar', xpFill),
+      h('span.sub', `+${record.gainedXp} XP`)),
+    h('section.missions',
+      h('h3', 'ミッション'),
+      h('ul', record.missions.map((m) => {
+        const done = m.value >= m.target;
+        return h('li', { class: done ? 'cleared' : '' }, done ? '✔ ' : '', missionLabel(m),
+          h('span.sub', done ? ` クリア! +${LEVEL.missionXp} XP` : ` (${m.value}/${m.target})`));
+      }))),
+    near || bestGap > 0
+      ? h('p.near-miss',
+        bestGap > 0 ? `自己ベストまであと ${formatNumber(bestGap)} 点!` : '',
+        near && bestGap > 0 ? ' / ' : '',
+        near ? `${near.name} はあと ${near.gap} で${RARITY_LABEL[near.next]}だった!` : '')
+      : null,
     h('p.grade-breakdown',
       h('span.judge-perfect', `PERFECT ${c.PERFECT}`), ' / ',
       h('span.judge-great', `GREAT ${c.GREAT}`), ' / ',
@@ -79,13 +110,34 @@ export function resultScreen(root, app) {
   }
   if (record.newIds.length) later(() => app.sfx.newEntry(), record.isBest ? 1400 : 600);
 
-  // 直後の誤入力(ゲーム中の連打)で即リトライしないよう、少し待ってからキーを受け付ける
+  // XP バーを伸ばす。レベルが上がったら一度満タンにしてから次のレベルへ
+  later(() => {
+    if (record.level > record.prevLevel) {
+      xpFill.style.width = '100%';
+      later(() => {
+        app.sfx.levelUp();
+        levelText.textContent = `Lv.${record.level}`;
+        levelText.classList.add('up');
+        fx.confetti(60);
+        xpFill.style.transition = 'none';
+        xpFill.style.width = '0%';
+        void xpFill.offsetWidth;
+        xpFill.style.transition = '';
+        xpFill.style.width = `${(record.xp / xpToNext(record.level)) * 100}%`;
+        view.querySelector('.result-level .sub').textContent = `+${record.gainedXp} XP  LEVEL UP!!`;
+      }, 650);
+    } else {
+      xpFill.style.width = `${(record.xp / xpToNext(record.level)) * 100}%`;
+    }
+  }, 700);
+
+  // 直後の誤入力(ゲーム中の連打)で即リトライしないよう、ほんの少し待ってからキーを受け付ける
   later(() => {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.code === 'KeyR') { e.preventDefault(); again(); }
       if (e.key === 'Escape' || e.code === 'KeyH') home();
     }, { signal: ctrl.signal });
-  }, 700);
+  }, 400);
 
   return {
     destroy() {

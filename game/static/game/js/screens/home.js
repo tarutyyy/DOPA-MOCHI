@@ -1,6 +1,7 @@
 import { logoArt, menuIcon } from '../art.js';
 import { DIFFICULTY, MOCHI_TYPES } from '../config.js';
 import { formatNumber, h } from '../dom.js';
+import { missionLabel, xpToNext } from '../missions.js';
 import { STATES } from '../state.js';
 import { screen, segmented } from './common.js';
 
@@ -34,6 +35,13 @@ export function homeScreen(root, app) {
       h('div.best', h('span.best-label', '自己ベスト'), h('strong.best-score', formatNumber(store.data.best.score))),
       h('div.best', h('span.best-label', 'プレイ'), h('strong', `${store.data.plays}回`)),
       h('div.best', h('span.best-label', '図鑑'), h('strong', `${owned}/${MOCHI_TYPES.length}`))),
+    h('section.level-row',
+      h('span.level-badge', `Lv.${store.data.level}`),
+      h('div.xp-bar', h('div.xp-fill', { style: { width: `${(store.data.xp / xpToNext(store.data.level)) * 100}%` } })),
+      h('span.sub', `${store.data.xp} / ${xpToNext(store.data.level)} XP`)),
+    h('section.missions',
+      h('h3', 'ミッション', h('span.sub', ' 達成で +150 XP')),
+      h('ul', store.data.missions.map((m) => h('li', missionLabel(m))))),
     h('section.setup',
       h('div.field',
         h('span.field-label', 'あそびかた'),
@@ -48,7 +56,7 @@ export function homeScreen(root, app) {
           (v) => store.updateSettings({ difficulty: v }), { label: 'むずかしさ' }))),
     h('button.btn.primary.play-btn', { type: 'button', onclick: start, 'data-autofocus': true },
       h('span', 'あそぶ'), h('small', 'Enter')),
-    h('p.howto', '「つく」と「かえす」を交互に。', h('br'), '輪が重なった瞬間に押すと PERFECT!'),
+    h('p.howto', 'かえす: 光る ○ を長押しでなぞってつなぐ。', h('br'), 'つく: かえしたリズムをまねてつく。休符で押すとおてつき!'),
     h('nav.menu', { 'aria-label': 'メニュー' },
       MENU.map(([state, label, icon]) => h('button.btn.menu-btn', { type: 'button', onclick: () => app.go(state) },
         h('span.menu-icon', menuIcon(icon)), h('span', label)))),

@@ -78,8 +78,14 @@ export function matchingScreen(root, app) {
           h('span.sub', `Lv.${partner.level} ${partner.title}`),
           h('span.role-chip', { class: partnerRole }, ROLE_LABEL[partnerRole]))),
       h('p.role-note', `あなたは「${ROLE_LABEL[humanRole]}」担当です`),
+      h('p.sub', 'Enter / タップですぐ始める'),
     );
-    later(() => goCountdown({ mode: 'solo', humanRole, partner, players }), MATCHING.revealMs);
+    const match = { mode: 'solo', humanRole, partner, players };
+    // 待たせない: タップか Enter で即開始
+    const skip = (e) => { e.preventDefault?.(); goCountdown(match); };
+    window.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.code === 'Space') skip(e); }, { signal: ctrl.signal });
+    body.addEventListener('pointerdown', skip, { signal: ctrl.signal });
+    later(() => goCountdown(match), MATCHING.revealMs);
   }).catch((err) => {
     if (err.name !== 'AbortError') status.textContent = 'マッチングに失敗しました';
   });

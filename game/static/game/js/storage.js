@@ -1,6 +1,7 @@
 // 永続化層。リポジトリ(インターフェース)と localStorage 実装を分け、
 // 将来 Django REST API 版の実装に差し替えられるようにする。
-import { DEFAULT_SETTINGS, STORAGE } from './config.js';
+import { DEFAULT_SETTINGS, LEVEL, STORAGE } from './config.js';
+import { fillMissions, missionValue, xpForPlay, xpToNext } from './missions.js';
 
 const KEY = `${STORAGE.prefix}v${STORAGE.schemaVersion}:save`;
 
@@ -14,12 +15,19 @@ export function emptySave() {
     collection: {}, // { [mochiId]: { count, firstAt } }
     history: [], // 新しい順 [{at, score, completed, maxCombo, accuracy, difficulty, mode}]
     settings: { ...DEFAULT_SETTINGS },
+    level: 1,
+    xp: 0, // 現在のレベル内の XP
+    missions: fillMissions([]),
+    missionsDone: 0,
   };
 }
 
 // スキーマ移行。キー `dopamochi:v{n}:save` の n を上げたら、ここに n-1 → n の関数を足す。
 // 例: MIGRATIONS[2] = (v1) => ({ ...v1, schema: 2, newField: ... })
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  // v1 → v2: レベル・XP・ミッションを追加。既存の記録はそのまま引き継ぐ
+  2: (v1) => ({ ...v1, schema: 2, level: 1, xp: 0, missions: [], missionsDone: 0 }),
+};
 
 function safeStorage() {
   try {
@@ -42,6 +50,7 @@ function normalize(data) {
     settings: { ...base.settings, ...data.settings },
     collection: { ...data.collection },
     history: Array.isArray(data.history) ? data.history.slice(0, STORAGE.historyLimit) : [],
+    missions: fillMissions(Array.isArray(data.missions) ? data.missions : []),
   };
 }
 
@@ -140,8 +149,27 @@ export class SaveStore {
       mode: meta.mode,
     });
     d.history = d.history.slice(0, STORAGE.historyLimit);
+
+    // ミッション: 達成したものは外して補充する
+    const missions = d.missions.map((m) => ({ ...m, value: missionValue(m, result) }));
+    const cleared = missions.filter((m) => m.value >= m.target);
+    d.missions = fillMissions(d.missions.filter((m) => !cleared.some((c) => c.id === m.id)));
+    d.missionsDone += cleared.length;
+
+    // XP とレベル(何回でも上がりうる)
+    const prevLevel = d.level;
+    const prevXp = d.xp;
+    const gainedXp = xpForPlay(result) + cleared.length * LEVEL.missionXp;
+    d.xp += gainedXp;
+    while (d.xp >= xpToNext(d.level)) {
+      d.xp -= xpToNext(d.level);
+      d.level += 1;
+    }
     this.repo.save(d);
-    return { newIds: [...new Set(newIds)], isBest, prevBest };
+    return {
+      newIds: [...new Set(newIds)], isBest, prevBest,
+      missions, cleared, gainedXp, prevLevel, prevXp, level: d.level, xp: d.xp,
+    };
   }
 
   resetAll() {
