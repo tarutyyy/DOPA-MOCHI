@@ -33,7 +33,7 @@
 |---|---|---|
 | C1 | GitHub へ `git push -u origin main` | リポジトリの公開設定(private / public) |
 | C2 | m720q へ SSH 接続 | ホスト名・ユーザー・鍵(ユーザーから提供を受ける。推測しない) |
-| C3 | m720q で初回構築(clone、venv、環境ファイル、collectstatic、gunicorn の systemd ユニット) | 実行コマンド一覧と影響範囲 |
+| C3 | m720q で初回構築(clone、venv、環境ファイル、collectstatic、daphne の systemd ユニット。オンライン協力の追加で gunicorn から変更) | 実行コマンド一覧と影響範囲 |
 | C4 | cloudflared / Tunnel の設定 | 既存 Tunnel へのルート追加か新規作成か |
 | C5 | Cloudflare Access の適用 | 適用するか、許可するメールドメイン |
 | C6 | 実機での動作確認 | — |
@@ -121,3 +121,15 @@
 | o-5 | `feat(online): add lobby screen and online play` | ロビー画面、プレイ中の送受信、切断時の CPU 代行 |
 | o-6 | `chore: add headless partner bot for online testing` | `scripts/online-bot.mjs` |
 | o-7 | `docs: describe online co-op and daphne deployment` | README・DEPLOY・systemd ユニット・確認事項 |
+
+### オンライン協力の実績(2026-12-17)
+
+予定の o-1〜o-7 をコミットした(チームの精度と一筆ボーナスの共有は o-4 / o-5 に含めた)。
+
+検証結果:
+- `python manage.py test game`: 7 件成功(部屋のロジック、作成→参加→開始で同じシード、判定の中継、切断の通知、不正入力・大きすぎるメッセージ・別 Origin の拒否)
+- ボット同士(daphne 経由): 両端末でスコア 18,350・餅 8 個が一致
+- ブラウザ(つく)× ボット(かえす): 相方の手の表示、相方の判定に合わせたつく目標、リザルトまで
+- ブラウザ(かえす、長押しドラッグ)× ボット(つく)、共有リンク `?room=` で自動参加: 両端末でスコア 32,493・餅 9 個が一致、一筆つなぎ 11 回
+- コンソールエラーなし
+- 未確認: 実機 2 台、Cloudflare Tunnel 経由

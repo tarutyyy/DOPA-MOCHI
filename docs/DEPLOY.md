@@ -3,12 +3,15 @@
 公開 URL: `https://dopa-mochi.tarutyyy.boo`
 
 ```
-ブラウザ ──HTTPS──▶ Cloudflare ──Tunnel──▶ cloudflared(m720q)──HTTP──▶ gunicorn 127.0.0.1:8000
-                                                                              └ WhiteNoise が /static/ を配信
+ブラウザ ──HTTPS / WSS──▶ Cloudflare ──Tunnel──▶ cloudflared(m720q)──HTTP / WS──▶ daphne 127.0.0.1:8000
+                                                                                    ├ WhiteNoise が /static/ を配信
+                                                                                    └ /ws/play/ でオンライン協力を中継
 ```
 
 - サーバーの受信ポートは開けない(cloudflared が外向きに接続する)。nginx は使わない。
-- gunicorn は `127.0.0.1:8000` だけで待ち受ける。
+- daphne(ASGI サーバー)は `127.0.0.1:8000` だけで待ち受ける。オンライン協力の部屋はプロセス内メモリなので **1 プロセスだけ** で動かす。
+- WebSocket(`/ws/play/`)は Cloudflare Tunnel をそのまま通る(追加設定は不要)。接続元の Origin は `ALLOWED_HOSTS` で検証される。
+- サービスを再起動すると、遊んでいる途中のオンライン対戦は切れる(各端末では CPU が代わりに続ける)。
 - m720q では Nix を使わず、Ubuntu の `python3` + venv + `requirements.txt` で動かす。
 - 秘匿値(`DJANGO_SECRET_KEY`、Tunnel の認証情報・トークン)はサーバー上にだけ置き、リポジトリにコミットしない。
 
@@ -67,7 +70,7 @@ sudo /srv/dopa-mochi/app/deploy/manage.sh check --deploy
 sudo /srv/dopa-mochi/app/deploy/manage.sh collectstatic --noinput --clear
 ```
 
-### gunicorn を systemd で常駐
+### daphne を systemd で常駐
 
 ```bash
 sudo cp /srv/dopa-mochi/app/deploy/dopa-mochi.service /etc/systemd/system/
@@ -107,6 +110,10 @@ sudo systemctl enable --now cloudflared
 ### 確認
 
 ```bash
+# WebSocket が通るか(101 Switching Protocols が返ればよい)
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+  -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+  -H 'Origin: https://dopa-mochi.tarutyyy.boo' https://dopa-mochi.tarutyyy.boo/ws/play/
 curl -sI https://dopa-mochi.tarutyyy.boo/ | head -5          # 200、X-Robots-Tag: noindex
 curl -s https://dopa-mochi.tarutyyy.boo/robots.txt          # Disallow: /
 ```
@@ -127,6 +134,7 @@ Django 側で行いたい場合は環境ファイルに `DJANGO_SECURE_SSL_REDIR
 
 適用後、未ログインのブラウザで開くと Cloudflare のログイン画面が出ることを確認する。
 `/healthz` を外部監視に使う場合は、その path だけ Bypass ポリシーを作る。
+Access を適用しても、ログイン後は同じ Cookie で WebSocket(`/ws/play/`)も通る(2 人ともログインが必要)。
 
 ## 4. 更新
 
@@ -158,7 +166,7 @@ sudo systemctl restart dopa-mochi
 ## 6. ログ確認
 
 ```bash
-journalctl -u dopa-mochi -f              # gunicorn(アクセスログ・エラー)
+journalctl -u dopa-mochi -f              # daphne(アクセスログ・WebSocket の接続・エラー)
 journalctl -u dopa-mochi --since "1 hour ago"
 journalctl -u cloudflared -f             # Tunnel の接続状況
 systemctl status dopa-mochi cloudflared --no-pager
@@ -177,5 +185,6 @@ sudo systemctl disable --now dopa-mochi
 nix develop --command scripts/run-local-prod.sh 8000
 ```
 
-`DEBUG=False` + `collectstatic` + gunicorn + WhiteNoise で `http://127.0.0.1:8000/` に起動する。
+`DEBUG=False` + `collectstatic` + daphne + WhiteNoise で `http://127.0.0.1:8000/` に起動する。
+オンライン協力を 1 台で試すときは、別のターミナルで `node scripts/online-bot.mjs --create` を実行し、表示された部屋コードでブラウザから入る。
 `SECRET_KEY` は起動ごとに使い捨てで生成され、保存されない。

@@ -82,7 +82,7 @@ STORAGES = {
 }
 
 # Cloudflare Tunnel の背後で動くため、プロキシからの HTTPS 判定を信頼する。
-# gunicorn は 127.0.0.1 のみで待ち受けるので、このヘッダーを付けられるのは cloudflared だけ。
+# daphne は 127.0.0.1 のみで待ち受けるので、このヘッダーを付けられるのは cloudflared だけ。
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"

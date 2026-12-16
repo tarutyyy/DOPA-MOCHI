@@ -1,8 +1,9 @@
 # /etc/systemd/system/dopa-mochi.service
-# gunicorn で DOPA-MOCHI を 127.0.0.1:8000 のみで待ち受ける(外部ポートは開けない)。
+# daphne(ASGI)で DOPA-MOCHI を 127.0.0.1:8000 のみで待ち受ける(外部ポートは開けない)。
+# オンライン協力の部屋はプロセス内メモリにあるので、必ず 1 プロセスで動かす(複数起動しない)。
 # パスとユーザーは docs/DEPLOY.md の前提(/srv/dopa-mochi, ユーザー dopamochi)に合わせてある。
 [Unit]
-Description=DOPA-MOCHI mock (gunicorn)
+Description=DOPA-MOCHI mock (daphne)
 After=network-online.target
 Wants=network-online.target
 
@@ -13,11 +14,11 @@ Group=dopamochi
 WorkingDirectory=/srv/dopa-mochi/app
 # 秘匿値(DJANGO_SECRET_KEY など)はここから読む。権限 600、リポジトリには置かない
 EnvironmentFile=/etc/dopa-mochi/dopa-mochi.env
-ExecStart=/srv/dopa-mochi/venv/bin/gunicorn config.wsgi:application \
-    --bind 127.0.0.1:8000 \
-    --workers 2 \
-    --access-logfile - \
-    --error-logfile -
+ExecStart=/srv/dopa-mochi/venv/bin/daphne \
+    --bind 127.0.0.1 \
+    --port 8000 \
+    --access-log - \
+    config.asgi:application
 Restart=on-failure
 RestartSec=3
 

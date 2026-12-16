@@ -6,8 +6,8 @@
 正式な実装の前に、ゲームとしての面白さ・操作感・画面遷移・やり込み要素を検証するためのものです。
 
 - ゲーム本体は **Vanilla JS**(ES Modules、ビルドなし、フレームワークなし、外部 CDN・外部フォントなし)。
-- **Django は配信だけ**を担当します(シェル HTML 1 枚 + 静的ファイル)。DB・認証・API・WebSocket は使いません。
-- マッチング・ランキング・フレンドは **模擬** で、データはすべて **ダミー** です(画面上にも明示)。
+- **Django は配信と中継だけ**を担当します(シェル HTML 1 枚 + 静的ファイル + オンライン協力の WebSocket 中継)。DB・認証・REST API は使いません。
+- **オンライン協力**(別々の端末で 2 人)は本物の通信です。CPU とのマッチング・ランキング・フレンドは **模擬** で、データは **ダミー** です(画面上にも明示)。
 - 公開先: `https://dopa-mochi.tarutyyy.boo`(自宅サーバー + Cloudflare Tunnel。手順は [docs/DEPLOY.md](docs/DEPLOY.md))。検索エンジンには載せません(`robots.txt`、`meta robots`、`X-Robots-Tag`)。
 
 ## 起動方法(開発機)
@@ -15,11 +15,12 @@
 開発環境は Nix flake で用意します。
 
 ```bash
-nix develop                      # Python 3 + Django + gunicorn + WhiteNoise
-python manage.py runserver       # 開発用(DEBUG=True が既定)
+nix develop                      # Python 3 + Django + Channels + daphne + WhiteNoise
+python manage.py runserver       # 開発用(DEBUG=True が既定。daphne の ASGI で WebSocket も動く)
+python manage.py test game       # オンライン協力(WebSocket)のテスト
 ```
 
-本番相当(`DEBUG=False` + `collectstatic` + gunicorn + WhiteNoise)で確認する場合:
+本番相当(`DEBUG=False` + `collectstatic` + daphne + WhiteNoise)で確認する場合:
 
 ```bash
 nix develop --command scripts/run-local-prod.sh 8000
@@ -77,6 +78,16 @@ nix develop --command scripts/run-local-prod.sh 8000
 「出来ばえ値」= 品質 × 0.55 + コンボ × 0.25 + 精度 × 0.2(それぞれ 0〜100 に換算)で段階が決まり、
 10% の確率で 1 段階上がります(運の要素はこれだけ)。あと少しで上の段階だったときは「あと ○ で EPIC!」と表示します。
 
+### オンライン協力(別々の端末で 2 人)
+
+1. ホームの「あそびかた」で **オンライン(別の端末)** を選んで「あそぶ」。
+2. 1 人が **部屋を作る** → 4 けたの **部屋コード**(または「リンクをコピー」の `?room=1234` 付きリンク)を相手に伝える。
+3. もう 1 人が **コードで入る**(リンクを開いた場合は自動で入る)。知らない人と遊ぶなら **だれかとマッチ**。
+4. 役割は部屋を作った人の希望が優先(おまかせ同士はランダム)。難易度は部屋を作った人のもの。
+5. 相手の接続が切れたら、その役割は CPU が代わりに最後までやります。オンライン中は一時停止できません。
+
+1 台で試すとき: `node scripts/online-bot.mjs --create`(部屋を作るボット)か `--code 1234`(ブラウザで作った部屋に入るボット)。
+
 ### 設定
 
 音量、ミュート、画面の振動、動きを減らす(`prefers-reduced-motion` に追従)、**刺激の強さ**(最大 / ふつう / 控えめ)、
@@ -96,9 +107,12 @@ FEVER、ニアミス表示、常に次の目標(ミッション・レベル)。�
 ├── flake.nix / flake.lock        開発環境(Nix)
 ├── requirements.txt              サーバー(Ubuntu)用の依存
 ├── manage.py
-├── config/                       Django プロジェクト(settings は環境変数から読む)
-├── game/                         Django アプリ(配信のみ)
+├── config/                       Django プロジェクト(settings は環境変数から読む、asgi.py が入口)
+├── game/                         Django アプリ(配信 + オンライン協力の中継)
 │   ├── views.py                  index / robots.txt / healthz
+│   ├── consumers.py / routing.py WebSocket(/ws/play/)の受け口。入力の検証と中継
+│   ├── rooms.py                  部屋・待ち行列(プロセス内メモリ)
+│   ├── tests/                    WebSocket と部屋のテスト
 │   ├── middleware.py             X-Robots-Tag: noindex
 │   ├── storage.py                WhiteNoise + ES Modules の import をハッシュ名に書き換え
 │   ├── templates/game/index.html シェル HTML(meta robots noindex)
@@ -122,13 +136,15 @@ FEVER、ニアミス表示、常に次の目標(ミッション・レベル)。�
 │           ├── fx.js             パーティクル・画面振動・浮かぶ文字
 │           ├── audio.js          効果音(Web Audio API で合成)
 │           ├── storage.js        永続化(localStorage、バージョン付きキー、v1→v2 移行)
-│           ├── api.js            模擬通信層(マッチング・ランキング・フレンド)
+│           ├── api.js            模擬通信層(CPU マッチング・ランキング・フレンド)
+│           ├── net.js            オンライン協力の通信層(WebSocket クライアント)
 │           ├── router.js         画面遷移
 │           ├── art.js / dom.js   SVG の絵、DOM ヘルパー
 │           └── screens/          各画面
 ├── deploy/                       systemd ユニット、環境ファイル例、cloudflared 設定例、manage.sh
 ├── scripts/run-local-prod.sh     本番相当でローカル起動
 ├── scripts/simulate.mjs          難易度・レア出現率の調整用シミュレーター(node で実行)
+├── scripts/online-bot.mjs        オンライン協力の相方ボット(テスト・デモ用)
 └── docs/
     ├── PLAN.md                   作業計画(コミット単位)
     ├── DEPLOY.md                 デプロイ手順
@@ -177,6 +193,20 @@ FEVER、ニアミス表示、常に次の目標(ミッション・レベル)。�
 | CRITICAL | PERFECT の中心 ±16ms。130 点(スコアのみ。餅の品質は PERFECT と同じ 100 として計算) | 上手い人の「もう一段上」の目標。品質に入れるとレジェンドが出すぎたため |
 | ガチャ風の演出 | プレイ中はカプセルの色とひとことで期待させ、中身はリザルトで低いレア順に開封 | 結果画面に「開ける楽しみ」を作る。無料で、確率は出来ばえで決まる(運はラッキー昇格の 10% だけ) |
 | 休憩の声かけ | 入れない | ユーザーの判断 |
+
+### オンライン協力での判断
+
+| 曖昧点 | 判断 | 理由 |
+|---|---|---|
+| 同期の方式 | 両端末が同じシードで同じ譜面を作り、各端末は **自分の役割の判定だけ** を送る(音符 id・判定・ずれ ms・一筆ボーナス) | リズムゲームは遅延に弱い。判定を手元で行えば、通信の遅れが操作感に影響しない。つく側の目標はずれ(相対値)から決めるので時計合わせが不要 |
+| 相手の画面との一致 | レア判定は餅ごとのシード乱数、精度は 2 人まとめた「チームの精度」 | 2 人のスコアと餅のレアリティをそろえる(テストで両端末のスコア一致を確認)。種類は各自の図鑑に合わせて変わることがある |
+| サーバー | Django Channels + daphne 1 プロセス、部屋はメモリ上(Redis なし) | モックとしていちばん単純。将来は channel layer(Redis)と複数プロセスに広げられる |
+| 部屋の入り方 | 4 けたの部屋コード + 共有リンク + だれかとマッチ | 授業で口頭でも伝えやすい。登録やログインは不要 |
+| 切断 | 相手の役割を CPU に切り替えて最後まで続ける。届かない判定は 1.5 秒後に MISS | 途中で終わらない。遊んでいた側の記録が残る |
+| 一時停止 | オンライン中はできない | 相手を待たせられないため |
+| 再戦 | リザルトの「もう一度」でロビーに戻る | 同じ相手との再戦の同期は未実装(確認事項) |
+| 安全 | Origin の検証、512 バイト上限、1 接続 60 通/秒、部屋数 500 上限、30 分で自動削除、ニックネームは 10 文字・制御文字除去・表示は textContent | 公開ドメインに出すため。個人情報は扱わない(送るのはニックネームと操作のタイミングだけ) |
+| gunicorn | daphne に置き換え | WebSocket には ASGI サーバーが必要 |
 
 ### v1 からの判断(引き続き有効なもの)
 
