@@ -8,6 +8,7 @@ import { collectionScreen } from './screens/collection.js';
 import { friendsScreen } from './screens/friends.js';
 import { homeScreen } from './screens/home.js';
 import { matchingScreen } from './screens/matching.js';
+import { onlineScreen } from './screens/online.js';
 import { playScreen } from './screens/play.js';
 import { rankingScreen } from './screens/ranking.js';
 import { resultScreen } from './screens/result.js';
@@ -58,6 +59,7 @@ const root = document.getElementById('app');
 const router = new Router(root, app, {
   home: { states: [STATES.HOME], mount: homeScreen },
   matching: { states: [STATES.MATCHING], mount: matchingScreen },
+  online: { states: [STATES.ONLINE], mount: onlineScreen },
   play: { states: [STATES.COUNTDOWN, STATES.PLAYING], mount: playScreen },
   result: { states: [STATES.RESULT], mount: resultScreen },
   collection: { states: [STATES.COLLECTION], mount: collectionScreen },
@@ -67,6 +69,13 @@ const router = new Router(root, app, {
   settings: { states: [STATES.SETTINGS], mount: settingsScreen },
 });
 router.start();
+
+// 共有リンク(?room=1234)から来たら、そのままオンラインの部屋に入る
+const roomParam = new URLSearchParams(location.search).get('room');
+if (roomParam && /^\d{4}$/.test(roomParam)) {
+  history.replaceState(null, '', location.pathname);
+  app.go(STATES.ONLINE, { joinCode: roomParam });
+}
 
 // デバッグ用(コンソールから状態を確認できる)。本番でも害はない
 window.__dopamochi = app;

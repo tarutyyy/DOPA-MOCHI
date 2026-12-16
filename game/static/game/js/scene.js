@@ -291,7 +291,8 @@ export class Stage {
     this.#character(x, y, size, p.hue, s, { squash });
     // 名札
     // 名札はキャラの左横(上のリズムレーンと杵に重ならない位置)
-    this.#tag(x - size * 1.75, y - size * 0.2, `${p.label}${s.controllers[role] === 'cpu' ? '(CPU)' : ''}`, role);
+    const suffix = { cpu: '(CPU)', remote: '(オンライン)' }[s.controllers[role]] ?? '';
+    this.#tag(x - size * 1.75, y - size * 0.2, `${p.label}${suffix}`, role);
   }
 
   /** 奥の人が振り上げる杵。つく瞬間に手前(餅)へ向かって大きくなりながら振り下ろす */
@@ -633,7 +634,8 @@ export class Stage {
 
   /** つく側視点: 奥からのびる、かえす人の手 */
   #partnerHands(s) {
-    const hand = s.controllers.flip === 'cpu' ? s.cpuHand : s.drag ? { pos: s.drag.pos, down: true } : null;
+    // 相方の手: CPU は予定から、オンラインは届いた位置から。2 人ローカルは自分たちの長押し
+    const hand = s.controllers.flip === 'human' ? (s.drag ? { pos: s.drag.pos, down: true } : null) : s.cpuHand;
     if (!hand) return;
     const p = this.toPx(hand.pos);
     this.#glove(p.x, p.y - (hand.down ? 0 : this.R * 0.1), this.R * 0.2, Math.PI, s, true);

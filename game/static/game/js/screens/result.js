@@ -14,7 +14,8 @@ export function resultScreen(root, app) {
   const reduced = app.reducedMotion;
   const { result, record } = app.state.context;
 
-  const again = () => app.go(STATES.MATCHING);
+  // オンラインは同じ相手との再戦がまだないので、ロビーに戻る
+  const again = () => app.go(app.state.context.match?.mode === 'online' ? STATES.ONLINE : STATES.MATCHING);
   const home = () => app.go(STATES.HOME);
 
   const scoreEl = h('strong.result-score', '0');

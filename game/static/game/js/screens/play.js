@@ -5,7 +5,7 @@ import { measureAt } from '../chart.js';
 import {
   COMBO_TIERS, COUNTDOWN, GRADE_LABEL, isPerfectOrBetter, KEYS, RARITIES, RARITY_LABEL, RARITY_RULE, RHYTHM, ROLE_LABEL,
 } from '../config.js';
-import { formatNumber, h } from '../dom.js';
+import { formatNumber, h, toast } from '../dom.js';
 import { bump, floatText, FxLayer } from '../fx.js';
 import { BackingTrack } from '../music.js';
 import { Stage } from '../scene.js';
@@ -26,7 +26,9 @@ export function playScreen(root, app) {
   const intensity = reduced ? 'low' : st.intensity;
   const wild = intensity === 'max';
   const match = app.state.context.match;
-  const solo = match.mode === 'solo';
+  const solo = match.mode !== 'local'; // 画面 1 つ(CPU と協力 / オンライン)
+  const online = match.mode === 'online';
+  const net = online ? app.net : null;
   const humanRole = match.humanRole;
   const timers = new Set();
   const later = (fn, ms) => {
@@ -37,9 +39,10 @@ export function playScreen(root, app) {
   const session = new GameSession({
     mode: match.mode,
     humanRole,
-    difficulty: st.difficulty,
+    difficulty: online ? match.difficulty : st.difficulty,
     isOwned: (id) => app.store.isOwned(id),
     inputOffsetMs: st.inputOffsetMs ?? 0,
+    seed: online ? match.seed : null,
   });
   const chart = session.chart;
   const music = new BackingTrack(app.sfx, chart);
@@ -146,6 +149,7 @@ export function playScreen(root, app) {
       const pos = stage.toMochi(e.clientX, e.clientY);
       stage.setPointer(pos);
       session.flipDown(pos, e.timeStamp);
+      net?.sendHand(pos, true);
     }, { signal });
     canvas.addEventListener('pointermove', (e) => {
       stage.setPointer(stage.toMochi(e.clientX, e.clientY));
@@ -153,11 +157,13 @@ export function playScreen(root, app) {
       // 速いなぞりでも ○ を取りこぼさないよう、間の座標も渡す
       const list = e.getCoalescedEvents?.() ?? [];
       for (const ce of list.length ? list : [e]) session.flipMove(stage.toMochi(ce.clientX, ce.clientY), ce.timeStamp);
+      net?.sendHand(stage.toMochi(e.clientX, e.clientY), true);
     }, { signal });
     const end = (e) => {
       if (e.pointerId !== activePointer) return;
       activePointer = null;
       session.flipUp();
+      net?.sendHand(stage.toMochi(e.clientX, e.clientY), false);
     };
     canvas.addEventListener('pointerup', end, { signal });
     canvas.addEventListener('pointercancel', end, { signal });
@@ -184,7 +190,7 @@ export function playScreen(root, app) {
   }, { signal });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && session.phase === 'running') togglePause();
+    if (document.hidden && session.phase === 'running' && !online) togglePause();
   }, { signal });
 
   // ---------- セッションのイベント ----------
@@ -200,6 +206,7 @@ export function playScreen(root, app) {
   };
 
   session.on('note', (a) => {
+    if (net && a.human) net.sendNote(a.note.id, a.grade, a.delta, a.chain);
     const now = session.now();
     for (const sg of allStages) sg.onNote(a, now);
     if (a.grade !== 'MISS') {
@@ -292,11 +299,12 @@ export function playScreen(root, app) {
     lastTier = tier;
   }
 
-  session.on('oops', ({ role }) => {
+  session.on('oops', ({ role, remote }) => {
+    if (net && !remote) net.sendOops();
     app.sfx.oops();
     const r = views.includes(role) ? role : mainRole;
     const p = stages[r].mochiTop;
-    floatText(wraps[r], 'おてつき! 休符だよ', { x: p.x, y: p.y - 30, className: 'judge judge-miss oops', reduced, duration: 650 });
+    floatText(wraps[r], remote ? 'あいてがおてつき!' : 'おてつき! 休符だよ', { x: p.x, y: p.y - 30, className: 'judge judge-miss oops', reduced, duration: 650 });
     setCombo(0);
     flashMiss();
   });
@@ -359,10 +367,33 @@ export function playScreen(root, app) {
     scoreText.textContent = formatNumber(m.score);
   });
 
+  // ---------- オンラインの相方 ----------
+  const netOffs = [];
+  const partnerGone = () => {
+    if (!session.partnerConnected) return;
+    session.partnerLeft();
+  };
+  if (net) {
+    netOffs.push(
+      net.on('note', (m) => session.applyRemote(m)),
+      net.on('oops', () => session.applyRemoteOops()),
+      net.on('hand', (m) => session.setRemoteHand({ x: m.x, y: m.y }, m.down)),
+      net.on('partner_left', partnerGone),
+      net.on('close', partnerGone),
+    );
+    if (match.partnerGone || net.state !== 'open') later(partnerGone, 0);
+  }
+  session.on('partner-left', () => {
+    toast('あいてとの接続が切れました。ここからは CPU が代わりにやります');
+    const other = humanRole === 'pound' ? 'flip' : 'pound';
+    players[other].label = `${players[other].label}→CPU`;
+  });
+
   session.on('finish', (result) => {
+    net?.done();
     app.sfx.finish();
     showOverlay(h('div.overlay-card.finish', h('p.big-text', 'そこまで!')));
-    const record = app.store.recordResult(result, { difficulty: st.difficulty, mode: match.mode, role: humanRole });
+    const record = app.store.recordResult(result, { difficulty: online ? match.difficulty : st.difficulty, mode: match.mode, role: humanRole });
     app.api.submitScore(result).catch(() => {});
     later(() => app.go(STATES.RESULT, { result, record }), 900);
   });
@@ -374,6 +405,10 @@ export function playScreen(root, app) {
   }
 
   function togglePause() {
+    if (online) {
+      toast('オンライン中は一時停止できません');
+      return;
+    }
     if (session.phase === 'running') {
       session.pause();
       const resume = h('button.btn.primary', { type: 'button', onclick: () => togglePause() }, 'つづける');
@@ -449,7 +484,7 @@ export function playScreen(root, app) {
     const m = updateTurn(now);
     const drawState = {
       now, chart, measure: m, resultOf: (id) => session.resultOf(id), fever: session.fever, combo: session.board.combo,
-      drag: session.drag, cpuHand: session.cpuHand, controllers: session.controllers,
+      drag: session.drag, cpuHand: session.controllers.flip === 'remote' ? session.remoteHand : session.cpuHand, controllers: session.controllers,
     };
     for (const sg of allStages) sg.draw(drawState);
 
@@ -475,6 +510,12 @@ export function playScreen(root, app) {
   return {
     destroy() {
       app.debug = null;
+      netOffs.forEach((off) => off());
+      if (online) {
+        // 再戦はロビーからやり直すので、接続はここで閉じる
+        app.net?.close();
+        app.net = null;
+      }
       cancelAnimationFrame(raf);
       ctrl.abort();
       timers.forEach(clearTimeout);

@@ -110,10 +110,18 @@ class PlayConsumer(AsyncWebsocketConsumer):
             await partner.conn.send_json(data)
 
     async def on_note(self, msg):
-        nid, grade, delta = msg.get("id"), msg.get("grade"), msg.get("delta")
-        if not (isinstance(nid, int) and 0 <= nid < 10_000 and grade in GRADES and (delta is None or _num(delta, -1000, 1000))):
+        nid, grade, delta, chain = msg.get("id"), msg.get("grade"), msg.get("delta"), msg.get("chain", 0)
+        valid = (
+            isinstance(nid, int) and 0 <= nid < 10_000 and grade in GRADES
+            and (delta is None or _num(delta, -1000, 1000))
+            and isinstance(chain, int) and 0 <= chain <= 1000
+        )
+        if not valid:
             return await self._error("bad_note", "不正な判定です。")
-        await self._relay({"t": "note", "id": nid, "grade": grade, "delta": None if delta is None else round(delta, 1)})
+        relay = {"t": "note", "id": nid, "grade": grade, "delta": None if delta is None else round(delta, 1)}
+        if chain:
+            relay["chain"] = chain
+        await self._relay(relay)
 
     async def on_oops(self, msg):
         await self._relay({"t": "oops"})

@@ -500,3 +500,28 @@ html.intensity-low .title, html.intensity-low .logo-art, html.intensity-low .pla
 @keyframes rattle { 0% { transform: rotate(-12deg); } 50% { transform: rotate(12deg) translateY(-2px); } 100% { transform: rotate(-12deg); } }
 .capsule.opened { animation: pop-in .3s ease-out both; }
 .capsule.opened.rarity-legendary { animation: pop-in .4s ease-out both, pulse .5s ease-in-out .4s 3 alternate; }
+
+/* ---------- オンライン協力のロビー ---------- */
+.online { align-items: stretch; }
+.online-status { margin: 0; text-align: center; font-size: 1.1rem; color: var(--gold); text-shadow: 2px 2px 0 var(--line); min-height: 1.6em; }
+.online-menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.online-menu[hidden] { display: none; }
+.online-card {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; text-align: center;
+  background: var(--panel); border: 3px solid var(--line); border-radius: 18px; box-shadow: 0 4px 0 var(--line);
+}
+.online-card h3 { font-size: 1.1rem; color: var(--acid); }
+.online-card .btn { min-width: 12em; }
+.join-row { display: flex; gap: 8px; align-items: center; }
+.code-input {
+  width: 6.5em; padding: .35em .5em; border: 3px solid var(--line); border-radius: 12px; background: #fff; color: var(--line);
+  font-size: 1.4rem; font-weight: 900; letter-spacing: .25em; text-align: center; font-variant-numeric: tabular-nums;
+}
+.join-row .btn { min-width: 0; }
+.online-panel { display: flex; justify-content: center; }
+.online-card.waiting { width: 100%; max-width: 420px; }
+.room-code {
+  margin: 0; font-size: clamp(3rem, 16vw, 5rem); font-weight: 900; letter-spacing: .15em; line-height: 1;
+  color: var(--gold); -webkit-text-stroke: 4px var(--line); paint-order: stroke fill; text-shadow: 5px 5px 0 var(--pink);
+  font-variant-numeric: tabular-nums;
+}

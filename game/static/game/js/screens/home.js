@@ -19,7 +19,9 @@ export function homeScreen(root, app) {
   const st = store.settings;
   const owned = MOCHI_TYPES.filter((m) => store.isOwned(m.id)).length;
 
-  const start = () => app.go(STATES.MATCHING, { friendId: null });
+  const start = () => (store.settings.mode === 'online'
+    ? app.go(STATES.ONLINE, { joinCode: null })
+    : app.go(STATES.MATCHING, { friendId: null }));
 
   const roleRow = h('div.field', { hidden: st.mode === 'local' },
     h('span.field-label', 'あなたの役'),
@@ -45,7 +47,7 @@ export function homeScreen(root, app) {
     h('section.setup',
       h('div.field',
         h('span.field-label', 'あそびかた'),
-        segmented('mode', [['solo', 'CPU と協力'], ['local', '2人で(同じ端末)']], st.mode, (v) => {
+        segmented('mode', [['solo', 'CPU と協力'], ['local', '2人で(同じ端末)'], ['online', 'オンライン(別の端末)']], st.mode, (v) => {
           store.updateSettings({ mode: v });
           roleRow.hidden = v === 'local';
         }, { label: 'あそびかた' })),
