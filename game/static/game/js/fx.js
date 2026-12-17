@@ -2,10 +2,11 @@
 
 const COLORS = {
   rice: ['#fffaf0', '#f3ead8', '#ffffff'],
-  spark: ['#ffd84a', '#ffb13b', '#fff3a6'],
-  pound: ['#e2474b', '#ff8a6b', '#ffd0b0'],
-  flip: ['#3f9a5c', '#8fd49f', '#e8ffd9'],
-  rainbow: ['#ff8fa3', '#ffc36b', '#fff08a', '#9be38b', '#8fd3ff', '#b79bff'],
+  spark: ['#f7c531', '#ffb13b', '#fff3a6'],
+  pound: ['#e8112d', '#ff6b4a', '#fff4dc'],
+  flip: ['#2fbf71', '#8fd49f', '#fff4dc'],
+  // お正月の紙吹雪: 紅・金・白・松葉・梅
+  rainbow: ['#e8112d', '#f7c531', '#fff4dc', '#2fbf71', '#ff8fb1', '#ffb13b'],
 };
 
 export class FxLayer {

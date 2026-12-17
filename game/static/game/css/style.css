@@ -1,25 +1,29 @@
-/* DOPA-MOCHI v2 — 「脳がとける」ネオン。外部フォントは読み込まない。
+/* DOPA-MOCHI v2 — 「脳がとける」お正月。外部フォントは読み込まない。
+   演出(渦・溶ける・虹のように流れる色)はそのまま、色は紅・金・白・松葉・梅に限る。
+   色相は一周させず、紅〜金〜松葉の間を往復させる。
    刺激は強いが、文字は暗いパネルの上に白で置いて読みやすさを保つ。
    画面全体の点滅は 1 秒に 3 回を超えない(色相はゆっくり回すだけ)。 */
 :root {
-  --bg: #12001f;
-  --panel: #23083f;
-  --panel-2: #33105c;
-  --text: #ffffff;
-  --text-soft: #c9b6ff;
-  --line: #0b0016;
-  --pink: #ff2bd6;
-  --pink-dark: #c3009e;
-  --acid: #21f0a5;
-  --acid-dark: #00b679;
-  --cyan: #29e3ff;
-  --gold: #ffd21f;
-  --violet: #8a7cff;
-  --r-common: #9a8fb3;
-  --r-uncommon: #21f0a5;
-  --r-rare: #29e3ff;
-  --r-epic: #c86bff;
-  --r-legendary: #ffd21f;
+  /* お正月: 漆の黒・紅・金・松葉・梅・鏡餅の白 */
+  --bg: #170405;
+  --panel: #3a0b10;
+  --panel-2: #5a1218;
+  --text: #fffaf0;
+  --text-soft: #f2cfa6;
+  --line: #120304;
+  --pink: #e8112d;       /* 紅 */
+  --pink-dark: #a3001c;
+  --acid: #2fbf71;       /* 松葉 */
+  --acid-dark: #1d8a50;
+  --cyan: #fff4dc;       /* 鏡餅の白 */
+  --gold: #f7c531;       /* 金 */
+  --violet: #ff8fb1;     /* 梅 */
+  --r-common: #c9b89a;
+  --r-uncommon: #2fbf71;
+  --r-rare: #ff8fb1;
+  --r-epic: #b06ae0;     /* 江戸紫 */
+  --r-legendary: #f7c531;
+  --festive: linear-gradient(90deg, #e8112d, #f7c531, #fff4dc, #2fbf71, #ff8fb1, #e8112d);
   --radius: 18px;
   --shadow: 0 5px 0 var(--line);
   --font: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", "Kosugi Maru", "BIZ UDPGothic", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
@@ -38,17 +42,24 @@ body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
-/* 背景: ゆっくり色相が回るサイケな渦(暗く抑えて文字を読みやすく) */
+/* 背景: ゆっくり回る紅金の渦(暗く抑えて文字を読みやすく)+ 上端に紅白幕 */
 body::before {
   content: ""; position: fixed; inset: -20%; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(circle at 50% 40%, rgba(18, 0, 31, .2), rgba(18, 0, 31, .85) 70%),
-    repeating-conic-gradient(from 0deg at 50% 40%, #ff2bd6 0 10deg, #7a2bff 10deg 20deg, #21f0a5 20deg 30deg, #29e3ff 30deg 40deg, #ffd21f 40deg 50deg);
+    radial-gradient(circle at 50% 40%, rgba(23, 4, 5, .2), rgba(23, 4, 5, .85) 70%),
+    repeating-conic-gradient(from 0deg at 50% 40%, #e8112d 0 10deg, #f7c531 10deg 20deg, #8a0a1c 20deg 30deg, #2fbf71 30deg 40deg, #f7c531 40deg 50deg, #ff8fb1 50deg 60deg);
   opacity: .55;
-  animation: swirl 40s linear infinite, hue 12s linear infinite;
+  animation: swirl 40s linear infinite, hue 6s ease-in-out infinite alternate;
+}
+/* 紅白幕(画面の上端) */
+body::after {
+  content: ""; position: fixed; left: 0; right: 0; top: 0; height: 10px; z-index: 60; pointer-events: none;
+  background: repeating-linear-gradient(90deg, #e8112d 0 28px, #fff4dc 28px 56px);
+  box-shadow: 0 2px 0 var(--line);
 }
 @keyframes swirl { to { transform: rotate(1turn); } }
-@keyframes hue { to { filter: hue-rotate(360deg); } }
+/* 色相は一周させず、紅〜金〜松葉の範囲でゆらす */
+@keyframes hue { from { filter: hue-rotate(-22deg) saturate(1.1); } to { filter: hue-rotate(28deg) saturate(1.5) brightness(1.15); } }
 html.intensity-low body::before, html.reduced-motion body::before { animation: none; opacity: .25; }
 
 button, input { font: inherit; color: inherit; }
@@ -83,8 +94,8 @@ h2 { text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 var(--cyan); }
 .btn.primary { background: var(--pink); color: #fff; text-shadow: 2px 2px 0 var(--line); }
 .btn.ghost { background: transparent; color: var(--text); border-color: var(--text-soft); border-style: dashed; box-shadow: none; }
 .btn.small { padding: .35em 1em; font-size: .9rem; }
-.btn.danger { background: #ff3d6e; color: #fff; }
-.btn.danger.ghost { background: transparent; color: #ff7a9a; border-color: #ff7a9a; }
+.btn.danger { background: #ff4a3d; color: #fff; }
+.btn.danger.ghost { background: transparent; color: #ff8a7a; border-color: #ff8a7a; }
 .icon-btn { width: 48px; height: 48px; padding: 0; display: grid; place-items: center; font-size: 1.3rem; flex: none; }
 
 .segmented { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
@@ -117,7 +128,7 @@ h2 { text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 var(--cyan); }
 @keyframes melt { 0%, 100% { transform: skewX(0) scaleY(1); } 50% { transform: skewX(-4deg) scaleY(1.06); } }
 .title {
   font-size: clamp(2.8rem, 10vw, 4.8rem); font-weight: 900; letter-spacing: .02em;
-  background: linear-gradient(90deg, #ff2bd6, #ffd21f, #21f0a5, #29e3ff, #c86bff, #ff2bd6);
+  background: var(--festive);
   background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
   -webkit-text-stroke: 3px var(--line); paint-order: stroke fill;
   filter: drop-shadow(4px 5px 0 var(--line));
@@ -198,12 +209,12 @@ h2 { text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 var(--cyan); }
 .hud { display: flex; align-items: stretch; gap: 8px; }
 .hud-item { position: relative; flex: 1; padding: 4px 12px; border-radius: 14px; text-align: center; min-width: 0; }
 .hud-item strong { display: block; font-size: 1.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.hud-item.time.hurry strong { color: #ff3d6e; }
-.time-bar, .fever-bar { height: 6px; border-radius: 3px; background: #3c1a66; overflow: hidden; margin: 2px 0 4px; }
+.hud-item.time.hurry strong { color: #ff4a3d; }
+.time-bar, .fever-bar { height: 6px; border-radius: 3px; background: #6b1a20; overflow: hidden; margin: 2px 0 4px; }
 .time-bar-fill { height: 100%; background: var(--acid); transform-origin: left; }
-.hurry .time-bar-fill { background: #ff3d6e; }
+.hurry .time-bar-fill { background: #ff4a3d; }
 .fever-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--pink), var(--gold)); transition: width .1s; }
-.fever .fever-fill { background: linear-gradient(90deg, #ff2bd6, #ffd21f, #21f0a5, #29e3ff); background-size: 200% 100%; animation: rainbow 1s linear infinite; }
+.fever .fever-fill { background: var(--festive); background-size: 200% 100%; animation: rainbow 1s linear infinite; }
 .hud-score { color: var(--gold); }
 .tier-1 .combo strong { color: var(--cyan); }
 .tier-2 .combo strong, .tier-3 .combo strong, .tier-4 .combo strong { color: var(--pink); text-shadow: 2px 2px 0 var(--line); }
@@ -214,7 +225,7 @@ h2 { text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 var(--cyan); }
 .stage-row.split { grid-template-columns: 1fr 1fr; }
 .stage-wrap {
   position: relative; border: 4px solid var(--line); border-radius: 22px; overflow: hidden;
-  background: #2a0a4a; height: clamp(260px, calc(100dvh - 300px), 620px); box-shadow: 0 6px 0 var(--line);
+  background: #2a0709; height: clamp(260px, calc(100dvh - 300px), 620px); box-shadow: 0 6px 0 var(--line);
 }
 .split .stage-wrap { height: clamp(240px, calc(100dvh - 300px), 580px); }
 .fever .stage-wrap { border-color: var(--pink); animation: fever-border .9s linear infinite; }
@@ -237,14 +248,14 @@ h2 { text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 var(--cyan); }
 .judge-perfect { color: var(--gold); font-size: 2.5rem; text-shadow: 4px 4px 0 var(--pink); }
 .judge-great { color: var(--acid); }
 .judge-good { color: var(--cyan); }
-.judge-miss { color: #b6a8d6; }
+.judge-miss { color: #c9a98a; }
 .judge-cpu { font-size: 1.15rem; opacity: .75; }
 .judge-cpu.judge-perfect { font-size: 1.4rem; text-shadow: none; }
-.oops { color: #ff3d6e; font-size: 1.4rem; }
+.oops { color: #ff4a3d; font-size: 1.4rem; }
 .judge-sub { font-size: .95rem; color: var(--line); background: #fff; border: 2px solid var(--line); border-radius: 999px; padding: 0 .6em; }
 .gain { font-size: 1rem; color: var(--gold); -webkit-text-stroke: 3px var(--line); paint-order: stroke fill; }
 .sticker {
-  font-size: 1.7rem; color: hsl(var(--hue, 300) 100% 65%); -webkit-text-stroke: 4px var(--line); paint-order: stroke fill;
+  font-size: 1.7rem; color: hsl(var(--hue, 45) 100% 62%); -webkit-text-stroke: 4px var(--line); paint-order: stroke fill;
   rotate: var(--rot, 0deg); text-shadow: 3px 3px 0 var(--line);
 }
 .sticker.gold { color: var(--gold); font-size: 2rem; }
@@ -278,8 +289,8 @@ h2 { text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 var(--cyan); }
 .mochi-pop small { font-size: .75rem; color: var(--text-soft); }
 .mochi-pop .near { color: var(--gold); font-size: .8rem; }
 .mochi-pop.rarity-rare { border-color: var(--r-rare); }
-.mochi-pop.rarity-epic { border-color: var(--r-epic); box-shadow: 0 0 0 4px rgba(200, 107, 255, .5); }
-.mochi-pop.rarity-legendary { border-color: var(--r-legendary); box-shadow: 0 0 0 6px rgba(255, 210, 31, .6); }
+.mochi-pop.rarity-epic { border-color: var(--r-epic); box-shadow: 0 0 0 4px rgba(176, 106, 224, .5); }
+.mochi-pop.rarity-legendary { border-color: var(--r-legendary); box-shadow: 0 0 0 6px rgba(247, 197, 49, .6); }
 .new-badge {
   display: inline-block; margin-left: .4em; padding: 0 .5em; border-radius: 6px; background: var(--pink); color: #fff; font-size: .75rem; font-weight: 900;
   animation: pulse .5s ease-in-out infinite alternate;
@@ -290,7 +301,7 @@ h2 { text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 var(--cyan); }
 .rarity-chip.rarity-uncommon { background: var(--r-uncommon); }
 .rarity-chip.rarity-rare { background: var(--r-rare); }
 .rarity-chip.rarity-epic { background: var(--r-epic); }
-.rarity-chip.rarity-legendary { background: linear-gradient(90deg, #ff6f91, #ffb13b, #59c36a, #3fa8ff, #9b6bff); }
+.rarity-chip.rarity-legendary { background: var(--festive); }
 
 .under { position: relative; display: flex; flex-direction: column; gap: 6px; }
 .turn-text { margin: 0; text-align: center; font-size: 1.15rem; min-height: 1.6em; text-shadow: 2px 2px 0 var(--line); }
@@ -322,7 +333,7 @@ h2 { text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 var(--cyan); }
 .action-btn.pressed { animation: press .12s ease-out; }
 @keyframes press { 0% { transform: translateY(7px) scale(.96); box-shadow: 0 0 0 var(--line); } 100% { transform: translateY(0) scale(1); box-shadow: 0 7px 0 var(--line); } }
 
-.overlay { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(11, 0, 22, .6); border-radius: 22px; }
+.overlay { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(18, 3, 4, .6); border-radius: 22px; }
 .overlay[hidden] { display: none; }
 .overlay-card { display: flex; flex-direction: column; gap: 12px; align-items: center; padding: 24px 28px; border-radius: 22px; }
 .overlay-card.finish { animation: pop-in .3s ease-out; }
@@ -358,8 +369,8 @@ h2 { text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 var(--cyan); }
 .result .missions, .result .level-row { max-width: 560px; }
 
 .rarity-rare.earned-item, .rarity-rare.mochi-card.owned { border-color: var(--r-rare); }
-.rarity-epic.earned-item, .rarity-epic.mochi-card.owned { border-color: var(--r-epic); box-shadow: 0 0 0 3px rgba(200, 107, 255, .35); }
-.rarity-legendary.earned-item, .rarity-legendary.mochi-card.owned { border-color: var(--r-legendary); box-shadow: 0 0 0 4px rgba(255, 210, 31, .45); }
+.rarity-epic.earned-item, .rarity-epic.mochi-card.owned { border-color: var(--r-epic); box-shadow: 0 0 0 3px rgba(176, 106, 224, .35); }
+.rarity-legendary.earned-item, .rarity-legendary.mochi-card.owned { border-color: var(--r-legendary); box-shadow: 0 0 0 4px rgba(247, 197, 49, .45); }
 
 /* ---------- 図鑑 ---------- */
 .collection-rate { display: flex; align-items: center; gap: 10px; }
@@ -370,13 +381,13 @@ h2 { text-shadow: 3px 3px 0 var(--pink), -2px -2px 0 var(--cyan); }
 }
 .mochi-card:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line); }
 .mochi-card:focus-visible { outline: 4px solid var(--cyan); outline-offset: 2px; }
-.mochi-card.locked { background: #1a0630; color: var(--text-soft); }
+.mochi-card.locked { background: #24070a; color: var(--text-soft); }
 .mochi-card .count { font-size: .8rem; color: var(--text-soft); }
 dialog.detail {
   border: 3px solid var(--line); border-radius: 22px; background: var(--panel); color: var(--text);
   padding: 0; max-width: min(92vw, 420px); box-shadow: 0 8px 0 var(--line);
 }
-dialog.detail::backdrop { background: rgba(11, 0, 22, .7); }
+dialog.detail::backdrop { background: rgba(18, 3, 4, .7); }
 .detail-body { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px; text-align: center; }
 .detail-body h3 { font-size: 1.5rem; }
 .detail-body p { margin: 0; }
@@ -387,9 +398,9 @@ dialog.detail::backdrop { background: rgba(11, 0, 22, .7); }
 .my-rank p { margin: 0; }
 .ranking-list.loading { opacity: .5; }
 .rank-rows { list-style: none; margin: 0; padding: 0; border-radius: 16px; overflow: hidden; }
-.rank-row { display: grid; grid-template-columns: 3em 1fr auto; gap: 8px; align-items: center; padding: 8px 14px; border-top: 2px dashed #3c1a66; }
+.rank-row { display: grid; grid-template-columns: 3em 1fr auto; gap: 8px; align-items: center; padding: 8px 14px; border-top: 2px dashed #6b1a20; }
 .rank-row:first-child { border-top: 0; }
-.rank-row.me { background: #4a1060; }
+.rank-row.me { background: #7a1420; }
 .rank { text-align: center; font-weight: 900; }
 .rank.top { display: inline-grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; border: 2px solid var(--line); color: var(--line); }
 .top-1 { background: var(--gold); }
@@ -423,7 +434,7 @@ dialog.detail::backdrop { background: rgba(11, 0, 22, .7); }
 .vol-value { min-width: 3.5em; text-align: right; }
 .switch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.switch-ui { position: relative; width: 54px; height: 30px; border: 3px solid var(--line); border-radius: 999px; background: #3c1a66; transition: background .15s; flex: none; }
+.switch-ui { position: relative; width: 54px; height: 30px; border: 3px solid var(--line); border-radius: 999px; background: #6b1a20; transition: background .15s; flex: none; }
 .switch-ui::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 2px solid var(--line); transition: transform .15s; }
 .switch input:checked + .switch-ui { background: var(--acid); }
 .switch input:checked + .switch-ui::after { transform: translateX(24px); }
@@ -483,7 +494,7 @@ html.intensity-low .title, html.intensity-low .logo-art, html.intensity-low .pla
 /* ---------- CRITICAL・連続・ガチャ ---------- */
 .judge-critical {
   font-size: 2.8rem; color: #fff;
-  background: linear-gradient(90deg, #ff2bd6, #ffd21f, #21f0a5, #29e3ff, #c86bff); -webkit-background-clip: text; background-clip: text; color: transparent;
+  background: var(--festive); -webkit-background-clip: text; background-clip: text; color: transparent;
   -webkit-text-stroke: 4px var(--line); paint-order: stroke fill; filter: drop-shadow(4px 4px 0 var(--line));
 }
 .judge-cpu.judge-critical { font-size: 1.5rem; }
@@ -494,7 +505,7 @@ html.intensity-low .title, html.intensity-low .logo-art, html.intensity-low .pla
 .capsule-list .capsule { min-width: 88px; min-height: 120px; justify-content: center; cursor: pointer; }
 .capsule.sealed.rarity-rare { box-shadow: 0 0 0 3px var(--r-rare), 0 0 18px var(--r-rare); }
 .capsule.sealed.rarity-epic { box-shadow: 0 0 0 3px var(--r-epic), 0 0 24px var(--r-epic); }
-.capsule.sealed.rarity-legendary { box-shadow: 0 0 0 4px var(--r-legendary), 0 0 32px #ff2bd6; animation: pop-in .3s ease-out both, fever-border 1s linear infinite; }
+.capsule.sealed.rarity-legendary { box-shadow: 0 0 0 4px var(--r-legendary), 0 0 32px #e8112d; animation: pop-in .3s ease-out both, fever-border 1s linear infinite; }
 .capsule.shaking .capsule-icon { animation: rattle .09s linear infinite; }
 .capsule.rarity-legendary.shaking .capsule-icon { animation-duration: .06s; }
 @keyframes rattle { 0% { transform: rotate(-12deg); } 50% { transform: rotate(12deg) translateY(-2px); } 100% { transform: rotate(-12deg); } }
@@ -525,3 +536,19 @@ html.intensity-low .title, html.intensity-low .logo-art, html.intensity-low .pla
   color: var(--gold); -webkit-text-stroke: 4px var(--line); paint-order: stroke fill; text-shadow: 5px 5px 0 var(--pink);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- お正月の飾り ---------- */
+.greeting { display: flex; gap: 6px; margin: 6px 0 2px; }
+.greeting span {
+  display: grid; place-items: center; width: 2.1em; height: 2.1em; border: 3px solid var(--line); border-radius: 50%;
+  background: var(--pink); color: var(--cyan); font-size: 1.05rem; font-weight: 900; box-shadow: 0 3px 0 var(--line), inset 0 0 0 3px var(--gold);
+  animation: greet-bob 1.2s ease-in-out infinite;
+}
+.greeting span:nth-child(2) { animation-delay: .15s; }
+.greeting span:nth-child(3) { animation-delay: .3s; }
+.greeting span:nth-child(4) { animation-delay: .45s; }
+@keyframes greet-bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-5px) rotate(4deg); } }
+html.intensity-low .greeting span { animation: none; }
+@media (prefers-reduced-motion: reduce) { .greeting span { animation: none; } }
+/* パネルの上端に金の細い線(漆器の縁取り) */
+.panel, .best, .stat, .setting, .missions, .overlay-card, .online-card { box-shadow: 0 4px 0 var(--line), inset 0 2px 0 rgba(247, 197, 49, .45); }

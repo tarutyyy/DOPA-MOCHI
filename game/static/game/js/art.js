@@ -10,7 +10,7 @@ export function mochiIcon(type, { size = 64, locked = false } = {}) {
   const defs = s('defs', {},
     type.accent === 'rainbow' && !locked
       ? s('linearGradient', { id, x1: '0', y1: '0', x2: '1', y2: '1' },
-        ...['#ff8fa3', '#ffc36b', '#fff08a', '#9be38b', '#8fd3ff', '#b79bff'].map((c, i) => s('stop', { offset: `${i * 20}%`, 'stop-color': c })))
+        ...['#e8112d', '#ffb13b', '#f7c531', '#fff4dc', '#2fbf71', '#ff8fb1'].map((c, i) => s('stop', { offset: `${i * 20}%`, 'stop-color': c })))
       : null);
   const parts = [
     defs,
@@ -68,6 +68,9 @@ export function logoArt() {
     s('circle', { cx: 70, cy: 50, r: 3, fill: INK }),
     s('circle', { cx: 90, cy: 50, r: 3, fill: INK }),
     s('path', { d: 'M75 56 q5 4 10 0', stroke: INK, 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' }),
+    // 鏡餅の橙と葉
+    s('path', { d: 'M80 32 Q70 22 60 26 Q68 34 80 32Z', fill: '#2fbf71', stroke: INK, 'stroke-width': 2.5 }),
+    s('circle', { cx: 82, cy: 27, r: 9, fill: '#ff9a1f', stroke: INK, 'stroke-width': 3 }),
     s('g', { class: 'logo-kine' },
       s('rect', { x: 92, y: 4, width: 50, height: 9, rx: 4, fill: '#e0b27a', stroke: INK, 'stroke-width': 3, transform: 'rotate(28 92 8)' }),
       s('rect', { x: 128, y: 4, width: 24, height: 40, rx: 8, fill: '#c98a4b', stroke: INK, 'stroke-width': 3.5, transform: 'rotate(28 92 8)' })),
@@ -92,7 +95,7 @@ export function menuIcon(name) {
 }
 
 const CAPSULE_COLOR = {
-  COMMON: '#b9aee0', UNCOMMON: '#21f0a5', RARE: '#29e3ff', EPIC: '#c86bff', LEGENDARY: 'rainbow',
+  COMMON: '#c9b89a', UNCOMMON: '#2fbf71', RARE: '#ff8fb1', EPIC: '#b06ae0', LEGENDARY: 'rainbow',
 };
 
 /** ガチャのカプセル。上半分の色でレアリティをほのめかす */
@@ -103,7 +106,7 @@ export function capsuleIcon(rarity, { size = 56 } = {}) {
   return s('svg', { viewBox: '0 0 64 64', width: size, height: size, class: 'capsule-icon', 'aria-hidden': 'true' },
     s('defs', {}, color === 'rainbow'
       ? s('linearGradient', { id, x1: '0', y1: '0', x2: '1', y2: '0' },
-        ...['#ff6f91', '#ffd21f', '#21f0a5', '#29e3ff', '#c86bff'].map((c, i) => s('stop', { offset: `${i * 25}%`, 'stop-color': c })))
+        ...['#e8112d', '#f7c531', '#fff4dc', '#2fbf71', '#ff8fb1'].map((c, i) => s('stop', { offset: `${i * 25}%`, 'stop-color': c })))
       : null),
     s('path', { d: 'M6 32 A26 26 0 0 1 58 32 Z', fill: top, stroke: INK, 'stroke-width': 4 }),
     s('path', { d: 'M6 32 A26 26 0 0 0 58 32 Z', fill: '#ffffff', stroke: INK, 'stroke-width': 4 }),

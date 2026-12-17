@@ -6,16 +6,20 @@
 const TAU = Math.PI * 2;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const easeOut = (t) => 1 - (1 - t) ** 3;
-const INK = '#1a0b2e';
+const INK = '#1f0608';
 const LANE_H = 48;
 
+// お正月の色: 紅・金・松葉・梅
 const PALETTE = {
-  flip: '#21f0a5',
-  pound: '#ff2bd6',
-  rest: '#8a7cff',
-  count: '#ffe14a',
-  gold: '#ffd21f',
+  flip: '#2fbf71',
+  pound: '#e8112d',
+  rest: '#ff8fb1',
+  count: '#f7c531',
+  gold: '#f7c531',
 };
+/** 色相を一周させず、紅(-15)〜金(45)〜松葉(145)の間をなめらかに往復させる */
+const festHue = (x) => (345 + 160 * (0.5 - 0.5 * Math.cos(x))) % 360;
+const FEST_HUES = [355, 45, 145, 340, 30];
 
 export class Stage {
   /**
@@ -107,7 +111,7 @@ export class Stage {
       const p = this.toPx(note.pos);
       this.ripples.push({ x: p.x, y: p.y, at: now, color: note.golden ? PALETTE.gold : PALETTE.flip });
     }
-    if (note.golden || grade === 'CRITICAL' || (e.fever && grade === 'PERFECT')) this.#requestFlash(now, note.golden ? PALETTE.gold : grade === 'CRITICAL' ? '#ff2bd6' : '#ffffff');
+    if (note.golden || grade === 'CRITICAL' || (e.fever && grade === 'PERFECT')) this.#requestFlash(now, note.golden ? PALETTE.gold : grade === 'CRITICAL' ? PALETTE.pound : '#ffffff');
   }
 
   onMochi(m, now) {
@@ -178,7 +182,7 @@ export class Stage {
   #background(s, pulse) {
     const { ctx, w, h } = this;
     const m = s.measure;
-    const kindHue = { flip: 160, pound: 315, rest: 250, count: 50 }[m?.kind ?? 'count'];
+    const kindHue = { flip: 145, pound: 352, rest: 340, count: 42 }[m?.kind ?? 'count'];
     if (this.intensity === 'low') {
       ctx.fillStyle = `hsl(${kindHue} 60% 22%)`;
       ctx.fillRect(0, 0, w, h);
@@ -187,7 +191,9 @@ export class Stage {
     const t = s.now / 1000;
     const speed = s.fever ? 0.9 : 0.25;
     const rays = 18;
-    const baseHue = (kindHue + t * (s.fever ? 90 : 25)) % 360;
+    // 色相は紅金の範囲でゆらす(一周はしない)
+    const baseHue = (kindHue + Math.sin(t * (s.fever ? 3 : 0.8)) * 14 + 360) % 360;
+    const shift = Math.floor(t * 4);
     const rad = Math.hypot(w, h);
     ctx.save();
     ctx.translate(this.cx, this.my);
@@ -195,9 +201,10 @@ export class Stage {
     for (let i = 0; i < rays; i += 1) {
       const a0 = (i / rays) * TAU;
       const a1 = ((i + 1) / rays) * TAU;
-      const hue = s.fever ? (baseHue + i * (360 / rays)) % 360 : baseHue + (i % 2) * 30;
-      const light = (i % 2 ? 48 : 58) + pulse * 10;
-      ctx.fillStyle = `hsl(${hue} 95% ${light}%)`;
+      // fever では紅・金・松・梅・橙の帯がぐるぐる入れ替わる。ふだんは金の帯をはさむ
+      const hue = s.fever ? FEST_HUES[(i + shift) % FEST_HUES.length] : i % 2 ? baseHue : 44;
+      const light = (i % 2 ? 40 : 56) + pulse * 10;
+      ctx.fillStyle = `hsl(${hue} 92% ${light}%)`;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.arc(0, 0, rad, a0, a1);
@@ -216,8 +223,8 @@ export class Stage {
     }
     // 中央を少し暗くして、餅と ○ を読みやすくする
     const g = ctx.createRadialGradient(this.cx, this.my, this.R * 0.4, this.cx, this.my, this.R * 2.2);
-    g.addColorStop(0, 'rgba(20,0,40,0.35)');
-    g.addColorStop(1, 'rgba(20,0,40,0)');
+    g.addColorStop(0, 'rgba(30,4,6,0.35)');
+    g.addColorStop(1, 'rgba(30,4,6,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   }
@@ -230,7 +237,7 @@ export class Stage {
     ctx.scale(1 + squash * 0.12, 1 - squash * 0.14);
     ctx.lineWidth = Math.max(3, size * 0.06);
     ctx.strokeStyle = INK;
-    ctx.fillStyle = `hsl(${(hue + (s.fever ? s.now / 8 : 0)) % 360} 100% 62%)`;
+    ctx.fillStyle = `hsl(${s.fever ? festHue(s.now / 300) : hue} 100% 62%)`;
     ctx.beginPath();
     ctx.ellipse(0, 0, size, size * 0.92, 0, 0, TAU);
     ctx.fill();
@@ -368,7 +375,7 @@ export class Stage {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(26,11,46,.45)';
+    ctx.strokeStyle = 'rgba(31,6,8,.45)';
     ctx.lineWidth = Math.max(2, R * 0.03);
     for (let i = 1; i <= 2; i += 1) {
       ctx.beginPath();
@@ -409,13 +416,13 @@ export class Stage {
     }
     const melt = this.intensity === 'low' ? 0 : s.fever ? 0.09 : 0.045;
     const t = s.now / 1000;
-    const hue = s.fever ? (s.now / 10) % 360 : 330;
+    const hue = festHue(s.now / 250);
     ctx.save();
     ctx.translate(cx, my);
     ctx.scale(sx * grow, sy * grow);
     ctx.lineWidth = Math.max(4, R * 0.05);
     ctx.strokeStyle = INK;
-    ctx.fillStyle = s.fever ? `hsl(${hue} 100% 92%)` : '#fff6fb';
+    ctx.fillStyle = s.fever ? `hsl(${hue} 100% 90%)` : '#fffaf0';
     ctx.beginPath();
     for (let i = 0; i <= 64; i += 1) {
       const a = (i / 64) * TAU;
@@ -673,7 +680,7 @@ export class Stage {
         const a = this.trail[i - 1];
         const b = this.trail[i];
         const k = 1 - (s.now - b.at) / 260;
-        ctx.strokeStyle = `hsla(${(b.at / 3) % 360} 100% 65% / ${k})`;
+        ctx.strokeStyle = `hsla(${festHue(b.at / 120)} 100% 62% / ${k})`;
         ctx.lineWidth = R * 0.12 * k + 2;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -722,7 +729,7 @@ export class Stage {
     ctx.translate(x, y);
     ctx.rotate(k * 6);
     ctx.scale(1 - k * 0.5, 1 - k * 0.5);
-    ctx.fillStyle = this.pop.type.accent === 'rainbow' ? `hsl(${(now / 3) % 360} 100% 75%)` : this.pop.type.color;
+    ctx.fillStyle = this.pop.type.accent === 'rainbow' ? `hsl(${festHue(now / 120)} 100% 72%)` : this.pop.type.color;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -758,7 +765,7 @@ export class Stage {
     const pxPerMs = (w - headX) / (span * 0.82);
     const x = (t) => headX + (t - s.now) * pxPerMs;
     ctx.save();
-    ctx.fillStyle = 'rgba(16,0,32,.82)';
+    ctx.fillStyle = 'rgba(24,4,6,.84)';
     ctx.fillRect(0, 0, w, LANE_H);
     const labels = { flip: 'かえす', pound: 'つく', rest: '休み', count: 'じゅんび' };
     for (const m of s.chart.measures) {

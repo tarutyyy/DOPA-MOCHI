@@ -68,7 +68,7 @@ export class MockApi {
         name,
         level: friend?.level ?? 3 + Math.floor(this.rand() * 40),
         title: ['見習い', 'つき手', '名人', '師範'][Math.floor(this.rand() * 4)],
-        hue: friend?.hue ?? Math.floor(this.rand() * 360),
+        hue: friend?.hue ?? [355, 45, 145, 340, 30][Math.floor(this.rand() * 5)],
         isCpu: true,
       },
       humanRole: role,
@@ -96,11 +96,11 @@ export class MockApi {
   /** フレンド一覧(模擬)。オンライン状態は呼ぶたびに少し変わる */
   async getFriends() {
     const base = [
-      { id: 'f1', name: 'しらたま', level: 24, hue: 200 },
+      { id: 'f1', name: 'しらたま', level: 24, hue: 48 },
       { id: 'f2', name: 'みたらし', level: 12, hue: 30 },
       { id: 'f3', name: 'よもぎ', level: 31, hue: 110 },
       { id: 'f4', name: 'さくら', level: 8, hue: 340 },
-      { id: 'f5', name: 'くろまめ', level: 45, hue: 260 },
+      { id: 'f5', name: 'くろまめ', level: 45, hue: 330 },
       { id: 'f6', name: 'ゆず', level: 17, hue: 55 },
     ];
     return base.map((f) => {

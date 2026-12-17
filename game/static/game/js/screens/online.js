@@ -8,7 +8,7 @@ import { STATES } from '../state.js';
 import { screen, subHeader } from './common.js';
 
 const avatar = (hue, role) => s('svg', { viewBox: '-44 -44 88 88', class: 'avatar', 'aria-hidden': 'true' },
-  characterBody({ hue, band: role === 'pound' ? '#ff2bd6' : '#21f0a5', role }));
+  characterBody({ hue, band: role === 'pound' ? '#e8112d' : '#2fbf71', role }));
 
 export function onlineScreen(root, app) {
   const ctrl = new AbortController();
@@ -106,7 +106,7 @@ export function onlineScreen(root, app) {
       const humanRole = msg.role;
       const partnerRole = humanRole === 'pound' ? 'flip' : 'pound';
       const me = { label: st.nickname || 'あなた', hue: 22 };
-      const partner = { label: msg.partner.name, hue: 200 };
+      const partner = { label: msg.partner.name, hue: 145 };
       menu.hidden = true;
       status.textContent = 'あいてが見つかりました!';
       panel.replaceChildren(h('div.versus',

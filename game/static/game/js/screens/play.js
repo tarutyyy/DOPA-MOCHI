@@ -249,7 +249,7 @@ export function playScreen(root, app) {
           x: spot.x + (Math.random() - 0.5) * wrap.clientWidth * 0.6, y: spot.y - 40 - Math.random() * 60, className: 'sticker', reduced, duration: 700, rise: 30,
         });
         sticker.style.setProperty('--rot', `${(Math.random() - 0.5) * 40}deg`);
-        sticker.style.setProperty('--hue', `${Math.floor(Math.random() * 360)}`);
+        sticker.style.setProperty('--hue', `${[355, 45, 145, 340, 30][Math.floor(Math.random() * 5)]}`);
       }
       if (a.gained) {
         const box = scoreText.parentElement;

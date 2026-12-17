@@ -30,6 +30,7 @@ export function homeScreen(root, app) {
 
   const view = screen('home',
     h('section.hero',
+      h('p.greeting', { 'aria-label': '謹賀新年' }, ...'謹賀新年'.split('').map((ch) => h('span', ch))),
       logoArt(),
       h('h1.title', { tabindex: '-1' }, 'DOPA', h('span.title-dash', '-'), 'MOCHI'),
       h('p.tagline', 'ついて、返して、もう一個。')),

@@ -36,7 +36,7 @@ export function matchingScreen(root, app) {
     const match = {
       mode: 'local',
       humanRole: 'pound',
-      players: { pound: { label: 'プレイヤー1', hue: 22 }, flip: { label: 'プレイヤー2', hue: 200 } },
+      players: { pound: { label: 'プレイヤー1', hue: 22 }, flip: { label: 'プレイヤー2', hue: 145 } },
     };
     const startBtn = h('button.btn.primary', { type: 'button', onclick: () => goCountdown(match), 'data-autofocus': true }, 'はじめる(Enter)');
     body.append(
